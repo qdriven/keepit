@@ -377,25 +377,25 @@ body.capture-mode #deck-controls { display: none !important; }
     <section class="slide active" data-id="01-cover" data-tag="01 / 08 · OVERVIEW">
       <div style="margin-top: 28px">
         <div class="eyebrow">KEEPIT · 自己动手的信息收集系统 · ANY PLATFORM</div>
-        <h1 class="hero">小红书、B 站、GitHub、公众号…<br/><span class="hl">一键留下 → AI 提要点 → 随时复盘</span></h1>
+        <h1 class="hero">收藏 = 吃灰？<br/><span class="hl">一键留下 → AI 整理成要点 → 随时复盘</span></h1>
         <p class="lead" style="margin-top: 26px">
-          收藏不再看过就忘：任何平台的好内容一键留进本地知识库，
-          AI 提炼成要点并注明出处，怀疑可核对，随时可复盘。
+          文章、视频、网站、GitHub 项目，任何平台一键留进本地知识库；
+          AI 帮你记录、整理成要点并注明出处，收藏不再吃灰。
         </p>
       </div>
 
       <div class="row-3">
         <div class="panel accent">
-          <h3><span class="badge">01</span> GitHub 一键克隆</h3>
-          <p>自动解析当前 GitHub 仓库页，点选分类即入队浅克隆，最多 5 并发 + 失败退避重试。</p>
+          <h3><span class="badge">01</span> 一键留下 · 任何平台</h3>
+          <p>文章、视频、网站、GitHub 项目，Alt+R 一键留进本地知识库，自动去重。</p>
         </div>
         <div class="panel">
-          <h3><span class="badge sky">02</span> 稍后读 · 任何平台</h3>
-          <p>小红书笔记、B 站视频、公众号文章一键存入本地稍后读清单，自动去重。</p>
+          <h3><span class="badge sky">02</span> AI 记录并整理</h3>
+          <p>收藏不再吃灰：AI 帮你把内容整理成要点、注明出处，想用时一查就到。</p>
         </div>
         <div class="panel">
-          <h3><span class="badge warn">03</span> 克隆网站</h3>
-          <p>自动识别当前站点网址与目录名，自动记录站点与目标目录，留待后续统一离线化。</p>
+          <h3><span class="badge warn">03</span> 随时复盘</h3>
+          <p>每天几分钟复盘要点，怀疑的地方随时核对出处，知识长在自己身上。</p>
         </div>
       </div>
     </section>
@@ -404,48 +404,47 @@ body.capture-mode #deck-controls { display: none !important; }
     <section class="slide" data-id="02-why" data-tag="02 / 08 · WHY WE BUILT IT">
       <div>
         <div class="eyebrow">WHY · 为什么要做这个项目</div>
-        <h2 class="stitle">收藏过 ≠ 记住了 —— 看过就忘，是因为内容从未变成要点</h2>
-        <p class="lead">真正的问题不是收集麻烦，而是收集完就没有然后：没有要点、没有出处、无法复盘。</p>
+        <h2 class="stitle">收藏 = 吃灰 —— 收藏过不等于记住，想用的时候还找不到</h2>
+        <p class="lead">真正的问题不是收藏麻烦，而是收藏完就没有然后：不整理、找不到、不复盘。</p>
       </div>
 
       <div class="row-3" style="flex:1; max-height: 500px; margin-top: 16px">
         <div class="panel">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-            <span class="badge danger">痛点 01 · 仓库克隆</span>
-            <span class="mono" style="color:var(--rose);font-size:20px;font-weight:700">6 步 / ~60s</span>
+            <span class="badge danger">痛点 01 · 收藏即吃灰</span>
+            <span class="mono" style="color:var(--rose);font-size:20px;font-weight:700">从不回看</span>
           </div>
-          <h3>手敲终端，慢网易断</h3>
+          <h3>收藏几百条，等于没收藏</h3>
           <ul>
-            <li>复制 GitHub URL → 切终端 → 翻目录、拼路径</li>
-            <li>纠结放进 <span class="mono">skills</span> 还是 <span class="mono">others</span> 子目录</li>
-            <li>忘了加 <span class="mono">--depth=1</span>，大仓拉取漫长占空间</li>
-            <li>国内网络偶发超时，中断后还得手动清理重敲</li>
+            <li>收藏之后再也不看，反复收藏、反复忘</li>
+            <li>想用的时候翻半天找不到，查找又麻烦</li>
+            <li>没有要点，只剩一条孤零零的链接</li>
           </ul>
         </div>
 
         <div class="panel">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-            <span class="badge warn">痛点 02 · 看过就忘</span>
-            <span class="mono" style="color:var(--amber);font-size:20px;font-weight:700">书签即吃灰</span>
+            <span class="badge warn">痛点 02 · 内容散落各平台</span>
+            <span class="mono" style="color:var(--amber);font-size:20px;font-weight:700">互不相通</span>
           </div>
-          <h3>收藏几百条，从不回看</h3>
+          <h3>文章、视频、网站、项目各自为政</h3>
           <ul>
-            <li>好文章、好推文丢进书签后，再也没打开过</li>
-            <li>内容没有提炼成要点，读过就忘</li>
-            <li>想复盘时，找不到当初为什么收藏、出处在哪</li>
+            <li>每个平台一套收藏方式，互相割裂</li>
+            <li>长视频刷不完、好网站想留住设计，都只能先收藏</li>
+            <li>内容躺在云端收藏夹里，AI 助手够不着</li>
           </ul>
         </div>
 
         <div class="panel">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-            <span class="badge sky">痛点 03 · 网站与长视频</span>
-            <span class="mono" style="color:var(--sky);font-size:20px;font-weight:700">留不下的留不下</span>
+            <span class="badge sky">痛点 03 · 收藏后没有然后</span>
+            <span class="mono" style="color:var(--sky);font-size:20px;font-weight:700">没有复盘</span>
           </div>
-          <h3>想留的留不下，想提炼的没提炼</h3>
+          <h3>不整理、不提炼、不复盘</h3>
           <ul>
-            <li>想留住设计的整站、想提炼要点的长视频，只能先收藏</li>
-            <li>收藏之后没有后续：不下、不提炼、不核对</li>
-            <li>缺少统一的登记与出处管理</li>
+            <li>没有人帮你把收藏变成要点和笔记</li>
+            <li>GitHub 项目就算克隆了，也很少再翻</li>
+            <li>知识从未真正长在自己身上</li>
           </ul>
         </div>
       </div>
@@ -460,14 +459,14 @@ body.capture-mode #deck-controls { display: none !important; }
 
       <div class="arch-flow">
         <div class="panel">
-          <span class="badge">入口层 · MV3 Extension & CLI</span>
+          <span class="badge">入口层 · 浏览器插件 + 本地服务</span>
           <h3 style="margin-top:14px">自动感知上下文</h3>
           <ul>
             <li><strong>GitHub 页</strong>：自动解析 <span class="mono">owner/repo</span></li>
             <li><strong>任意网页</strong>：自动提取 <span class="mono">title + url</span></li>
             <li>快捷键 <span class="code-pill">Alt+R</span> 呼出四合一面板</li>
             <li>服务离线自动降级为复制 <span class="mono">git clone</span> 命令</li>
-            <li>AI 助手可直接调用 <span class="code-pill">keepit-cli.mjs</span></li>
+            <li>AI 助手可直接读取本地记录，帮你整理与复盘</li>
           </ul>
         </div>
 
@@ -481,8 +480,8 @@ body.capture-mode #deck-controls { display: none !important; }
           <span class="badge">核心层 · 本地核心（零依赖）</span>
           <h3 style="margin-top:14px">一套内核，三端复用</h3>
           <ul>
-            <li>HTTP 服务、CLI、运维脚本共用同一套解析与队列</li>
-            <li>配置优先级：<span class="mono">CLI &gt; KEEPIT_* &gt; JSON</span></li>
+            <li>插件、本地服务、管理脚本共用同一套解析与队列</li>
+            <li>本地服务常驻后台，配置文件与环境变量随时可调</li>
             <li>有界并发泵：最多 <strong>5 路</strong> git 进程并行</li>
             <li>自动恢复损坏锁文件 + 2s/4s 指数退避重试</li>
             <li>安全护栏：仅绑 <span class="mono">127.0.0.1</span> + 防路径穿越</li>
@@ -515,23 +514,23 @@ body.capture-mode #deck-controls { display: none !important; }
       <div style="display:grid; grid-template-columns: 560px 1fr; gap: 36px; align-items: stretch; height: 100%">
         <div style="display:flex; flex-direction:column; justify-content:space-between">
           <div>
-            <div class="eyebrow">PRODUCT DEMO 01 · 终端与守护服务</div>
-            <h2 class="stitle" style="font-size:44px">一键安装启动<br/>三层配置与 CLI</h2>
-            <p class="lead" style="font-size:21px;margin-top:8px">不仅服务浏览器插件，也能由开发者或 AI Agent 在终端直接调用。</p>
+            <div class="eyebrow">PRODUCT DEMO 01 · 安装一次，之后全在浏览器</div>
+            <h2 class="stitle" style="font-size:44px">一键安装启动<br/>只需一次终端</h2>
+            <p class="lead" style="font-size:21px;margin-top:8px">命令行只在安装时出现一次；之后日常收集，全在浏览器里完成。</p>
           </div>
 
           <div style="display:flex; flex-direction:column; gap:16px">
             <div class="panel" id="d1-step1" style="padding:20px 24px">
-              <h3 style="font-size:22px;margin-bottom:6px"><span class="badge">Step 1</span> scripts/install.sh</h3>
-              <p style="font-size:18px">体检 Node ≥ 18 / git / curl → <span class="mono">detached</span> 守护进程拉起服务 → 打开扩展页并复制路径。</p>
+              <h3 style="font-size:22px;margin-bottom:6px"><span class="badge">Step 1</span> 一条安装命令</h3>
+              <p style="font-size:18px">体检依赖 → 守护进程拉起本地服务 → 打开扩展页并复制插件路径。</p>
             </div>
             <div class="panel" id="d1-step2" style="padding:20px 24px">
-              <h3 style="font-size:22px;margin-bottom:6px"><span class="badge sky">Step 2</span> CLI 同步浅克隆</h3>
-              <p style="font-size:18px">前台实时展示 git 百分比进度，完成后共享写入 <span class="mono">server/jobs.json</span>。</p>
+              <h3 style="font-size:22px;margin-bottom:6px"><span class="badge sky">Step 2</span> 装好浏览器插件</h3>
+              <p style="font-size:18px">把插件文件夹拖进扩展页即可，只需做一次，之后常驻浏览器。</p>
             </div>
             <div class="panel" id="d1-step3" style="padding:20px 24px">
-              <h3 style="font-size:22px;margin-bottom:6px"><span class="badge warn">Step 3</span> 按类别查询 collected.json</h3>
-              <p style="font-size:18px"><span class="mono">collected --category clone</span> 立即列出所有待克隆站点与目标目录。</p>
+              <h3 style="font-size:22px;margin-bottom:6px"><span class="badge warn">Step 3</span> Alt+R 随手收集</h3>
+              <p style="font-size:18px">看到好内容按 Alt+R，一键留下；本地服务自动整理，AI 随时接手。</p>
             </div>
           </div>
         </div>
@@ -539,7 +538,7 @@ body.capture-mode #deck-controls { display: none !important; }
         <div class="term-win">
           <div class="term-bar">
             <span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span>
-            <span class="term-title">zsh — ~/innate/innate-tools/repo-cloner</span>
+            <span class="term-title">zsh — 安装 KeepIt（只需这一次终端）</span>
           </div>
           <div class="term-body" id="termOutput"></div>
         </div>
@@ -704,17 +703,17 @@ body.capture-mode #deck-controls { display: none !important; }
         <div class="panel">
           <h3>✂️ 工程与文档减掉了什么？</h3>
           <ul>
-            <li><strong>减掉多处重复逻辑</strong>：HTTP 服务、CLI、启停脚本统一收口到同一套本地核心</li>
-            <li><strong>减掉配置割裂</strong>：命令行参数、环境变量 <span class="mono">KEEPIT_*</span>、<span class="mono">keepit.config.json</span> 合并为一套解析</li>
-            <li><strong>减掉收集摩擦</strong>：安装浓缩为两个脚本，安装与守护一键完成，clone 只需一次点击</li>
+            <li><strong>减掉多处重复逻辑</strong>：插件、本地服务、管理脚本统一收口到同一套本地核心</li>
+            <li><strong>减掉配置割裂</strong>：配置文件与环境变量合并为一套解析，装完即用</li>
+            <li><strong>减掉收集摩擦</strong>：安装浓缩为两个脚本，一键完成；日常收集只需 Alt+R</li>
           </ul>
         </div>
         <div class="panel accent">
           <h3>🚀 实际使用带来了什么改变？</h3>
           <ul>
-            <li>连刷十几个 GitHub 项目时，连续点选即由后台 5 并发浅克隆自动排队落盘</li>
-            <li>浏览 X 推文、博客与在线工具站时，无需打断阅读，全部按 <span class="mono">collection / clone</span> 分类入库</li>
-            <li>所有产出的本地路径与 JSON 结构，天然可供工作区内的 AI Agent 直接读取与消费</li>
+            <li>文章、视频、网站随手一键留下，不再打断阅读，收藏不再吃灰</li>
+            <li>AI 读取本地记录帮你整理：文章变要点、视频抽关键信息、注明出处</li>
+            <li>想用时一查就到，每天几分钟复盘，怀疑的地方随时核对</li>
           </ul>
         </div>
       </div>
@@ -733,14 +732,14 @@ body.capture-mode #deck-controls { display: none !important; }
             <span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span>
             <span class="term-title">Quickstart Commands</span>
           </div>
-          <div class="term-body" style="font-size:20px;line-height:1.75"><span class="t-dim"># 1. 一键体检 + 启动后台守护服务 + 引导装插件</span>
+          <div class="term-body" style="font-size:20px;line-height:1.75"><span class="t-dim"># 1. 一键安装（唯一一次终端）：体检 + 启动服务 + 引导装插件</span>
 <span class="t-prompt">$</span> <span class="t-cmd">scripts/install.sh</span>
 
-<span class="t-dim"># 2. 日常管理服务（支持 keepit.config.json 与 KEEPIT_*）</span>
-<span class="t-prompt">$</span> <span class="t-cmd">scripts/service.sh status | restart | logs | enable</span>
+<span class="t-dim"># 2. 之后日常收集，全在浏览器里</span>
+<span class="t-cmd">Alt+R → 一键留下 → AI 整理成要点</span>
 
-<span class="t-dim"># 3. Agent / 终端直接克隆或查看分类记录</span>
-<span class="t-prompt">$</span> <span class="t-cmd">node server/keepit-cli.mjs collected --category clone</span></div>
+<span class="t-dim"># 3. 随时复盘</span>
+<span class="t-cmd">每天几分钟，翻要点、查出处、核对疑问</span></div>
         </div>
 
         <div class="panel accent" style="display:flex;flex-direction:column;justify-content:space-between">
@@ -838,9 +837,9 @@ body.capture-mode #deck-controls { display: none !important; }
     s2.classList.toggle('accent', p >= 0.36 && p < 0.72);
     s3.classList.toggle('accent', p >= 0.72);
 
-    const cmd1 = 'scripts/install.sh -- --mirror https://ghfast.top';
-    const cmd2 = 'node server/keepit-cli.mjs clone https://github.com/orionsheep/inkwork-mechanical-drawing --category skills';
-    const cmd3 = 'node server/keepit-cli.mjs collected --category clone';
+    const cmd1 = 'scripts/install.sh';
+    const cmd2 = '# 之后日常收集，全在浏览器里：按 Alt+R 一键留下';
+    const cmd3 = '# AI 帮你记录、整理成要点，随时复盘';
 
     let html = '';
     // Segment 1: 0 -> 0.36
@@ -858,32 +857,26 @@ body.capture-mode #deck-controls { display: none !important; }
     // Segment 2: 0.36 -> 0.72
     if (p >= 0.36) {
       const t2 = clamp((p - 0.36) / 0.11);
-      html += `<span class="t-prompt">$</span> <span class="t-cmd">${cmd2.slice(0, Math.floor(cmd2.length * t2))}</span>`;
+      html += `<span class="t-ok">${cmd2.slice(0, Math.floor(cmd2.length * t2))}</span>`;
       if (p < 0.47) {
         html += '<span class="t-cursor"></span>';
       } else {
         html += '\n';
-        html += `<span class="t-dim">KeepIt v0.3.0  shallow: --depth=1  category: skills</span>\n`;
-        if (p < 0.60) {
-          const pct = Math.min(99, Math.floor(((p - 0.47) / 0.13) * 100));
-          const bars = Math.floor(pct / 5);
-          html += `<span class="t-hi">Receiving objects: ${String(pct).padStart(2, ' ')}% [${'█'.repeat(bars)}${'░'.repeat(20 - bars)}]</span>`;
-        } else {
-          html += `<span class="t-ok">✅ clone OK in 3.8s → ~/知识库/skills/inkwork-mechanical-drawing</span>\n\n`;
-        }
+        html += `<span class="t-dim">插件已就绪：把 extension 文件夹拖进扩展页即可（只需一次）</span>\n`;
+        html += `<span class="t-dim">后台服务常驻：clone 与记录自动排队执行，无需盯着</span>\n\n`;
       }
     }
 
     // Segment 3: 0.72 -> 1.00
     if (p >= 0.72) {
       const t3 = clamp((p - 0.72) / 0.08);
-      html += `<span class="t-prompt">$</span> <span class="t-cmd">${cmd3.slice(0, Math.floor(cmd3.length * t3))}</span>`;
+      html += `<span class="t-hi">${cmd3.slice(0, Math.floor(cmd3.length * t3))}</span>`;
       if (p < 0.80) {
         html += '<span class="t-cursor"></span>';
       } else {
-        html += '\n<span class="t-dim">collected.json 记录 (7):</span>\n';
-        if (p >= 0.83) html += `  <span class="t-hi">[clone]</span> clw-mwyqy76y-30  https://toolbox.adipower.workers.dev\n          <span class="t-dim">→ ~/知识库/websites/toolbox.adipower.workers.dev</span>\n`;
-        if (p >= 0.88) html += `  <span class="t-hi">[clone]</span> clw-mwyp9k1a-19  https://ui.aceternity.com\n          <span class="t-dim">→ ~/知识库/websites/ui.aceternity.com</span> <span class="t-cursor"></span>`;
+        html += '\n';
+        if (p >= 0.83) html += `<span class="t-dim">看到 → 一键留下 → AI 整理成要点 → 随时复盘</span>\n`;
+        if (p >= 0.88) html += `<span class="t-ok">✅ 收藏不再吃灰</span> <span class="t-cursor"></span>`;
       }
     }
     document.getElementById('termOutput').innerHTML = html;

@@ -625,19 +625,19 @@
 
         <div class="cfg-stack" id="cfg-stack">
           <div class="cfg-card" id="cfg-1">
-            <div class="c-kicker">PRIORITY 01 · CLI FLAGS</div>
-            <h4>命令行参数实时覆盖</h4>
-            <p>--workspace · --mirror · --retry 3 · --max-concurrent 5</p>
+            <div class="c-kicker">STEP 01 · 一键安装</div>
+            <h4>一条命令装好一切</h4>
+            <p>依赖体检 · 守护服务 · 插件引导，只需一次终端</p>
           </div>
           <div class="cfg-card" id="cfg-2">
-            <div class="c-kicker">PRIORITY 02 · ENVIRONMENT</div>
-            <h4>KEEPIT_* 环境变量</h4>
-            <p>KEEPIT_WORKSPACE · KEEPIT_PORT=7420 · KEEPIT_PROXY</p>
+            <div class="c-kicker">STEP 02 · 常驻后台</div>
+            <h4>本地守护服务自动运行</h4>
+            <p>数据全在本地 · 崩溃自动拉起 · 无需盯着</p>
           </div>
           <div class="cfg-card" id="cfg-3">
-            <div class="c-kicker">PRIORITY 03 · CONFIG JSON</div>
-            <h4>keepit.config.json</h4>
-            <p>install.sh · service.sh · HTTP 服务 · CLI 共用同一套核心</p>
+            <div class="c-kicker">STEP 03 · 之后全在浏览器</div>
+            <h4>Alt+R 随手收集</h4>
+            <p>一键留下 · AI 整理成要点 · 随时复盘</p>
           </div>
         </div>
       </div>
@@ -776,7 +776,7 @@
             <div class="arch-node" style="border-color: rgba(52, 211, 153, 0.7); box-shadow: 0 28px 75px rgba(16,185,129,0.22)">
               <div class="a-step">02 · COMPANION CORE (127.0.0.1:7420)</div>
               <h3>5 路并发队列 + 抗断流重试</h3>
-              <p>HTTP 服务、CLI 与管理脚本共用同一套核心；镜像与代理随时可配。</p>
+              <p>本地服务常驻后台，自动排队执行；数据全在本地，AI 随时可读。</p>
             </div>
             <div class="arch-arrow">━━▶</div>
             <div class="arch-node">
@@ -977,28 +977,25 @@
 
   function renderAct2(p) {
     showOnlyLayer('layer-02');
-    const cmd1 = './scripts/install.sh --autostart';
+    const cmd1 = './scripts/install.sh';
     const typed1 = cmd1.slice(0, Math.floor(cmd1.length * seg(p, 0.03, 0.20)));
-    const cmd2 = 'node server/keepit-cli.mjs clone https://github.com/JimLiu/open-artifact --category plugins';
-    const typed2 = cmd2.slice(0, Math.floor(cmd2.length * seg(p, 0.50, 0.70)));
-    const pct = Math.min(100, Math.round(seg(p, 0.72, 0.86) * 100));
 
-    let html = `<div><span class="t-prompt">➜ repo-cloner</span> <span class="t-cmd">${typed1}</span>${p < 0.21 ? '<span class="t-caret"></span>' : ''}</div>`;
+    let html = `<div><span class="t-prompt">➜ ~</span> <span class="t-cmd">${typed1}</span>${p < 0.21 ? '<span class="t-caret"></span>' : ''}</div>`;
     if (p >= 0.21) {
       html += `<div class="t-dim">[check] node v22.14.0 · git 2.47 · curl 8.7 ✓</div>`;
     }
     if (p >= 0.28) {
-      html += `<div class="t-ok">✓ KeepIt 守护进程已启动: http://127.0.0.1:7420 (workspace: /Users/patrick/innate)</div>`;
-      html += `<div class="t-dim">  config: CLI &gt; KEEPIT_* env &gt; keepit.config.json · maxConcurrent=5</div><br>`;
+      html += `<div class="t-ok">✓ KeepIt 守护进程已启动: http://127.0.0.1:7420</div>`;
+      html += `<div class="t-dim">  数据全在本地 · 崩溃自动拉起 · 插件引导装载</div><br>`;
     }
     if (p >= 0.48) {
-      html += `<div><span class="t-prompt">➜ innate</span> <span class="t-cmd">${typed2}</span>${p < 0.71 ? '<span class="t-caret"></span>' : ''}</div>`;
+      html += `<div class="t-ok"># 之后日常收集，全在浏览器里</div>`;
     }
-    if (p >= 0.72 && p < 0.87) {
-      html += `<div class="t-hi">Receiving objects: ${pct}% (${Math.round(pct * 4.2)}/420), 6.8 MiB | 5.4 MiB/s</div>`;
+    if (p >= 0.60) {
+      html += `<div class="t-hi">Alt+R → 一键留下 → AI 整理成要点</div>`;
     }
-    if (p >= 0.87) {
-      html += `<div class="t-ok">✅ clone OK in 2.1s → ~/知识库/plugins/open-artifact</div>`;
+    if (p >= 0.78) {
+      html += `<div class="t-dim">每天几分钟复盘 · 收藏不再吃灰</div>`;
     }
     document.getElementById('term-content').innerHTML = html;
 

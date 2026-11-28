@@ -788,12 +788,12 @@
 
           <div class="metrics-strip">
             <div class="metric-pill">
-              <div class="m-val" id="m-repos">33+</div>
-              <div class="m-lbl">真实开源仓库已归档本地知识库</div>
+              <div class="m-val">一键</div>
+              <div class="m-lbl">任何平台好内容，随手留下</div>
             </div>
             <div class="metric-pill">
-              <div class="m-val" id="m-urls">30</div>
-              <div class="m-lbl">精选文章与待克隆站点已归档</div>
+              <div class="m-val">要点</div>
+              <div class="m-lbl">AI 整理要点并注明出处，手机上也能读</div>
             </div>
             <div class="metric-pill">
               <div class="m-val">0</div>
@@ -1256,11 +1256,6 @@
 
   function renderAct6(p) {
     showOnlyLayer('layer-06');
-    const countU = easeOutCubic(seg(p, 0.15, 0.62));
-    const reposTarget = FACTS.jobsDone || 33;
-    const urlsTarget = FACTS.colTotal || 30;
-    document.getElementById('m-repos').textContent = `${Math.max(12, Math.round(reposTarget * (0.4 + 0.6 * countU)))}+`;
-    document.getElementById('m-urls').textContent = `${Math.max(10, Math.round(urlsTarget * (0.4 + 0.6 * countU)))}`;
 
     const cam = interpCam([
       { p: 0.00, cx: 960, cy: 320, zoom: 1.72, rx: 13, ry: -10, rz: -0.8, dim: 0.42, spotR: 520 },

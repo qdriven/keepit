@@ -672,7 +672,7 @@ body.capture-mode #deck-controls { display: none !important; }
     <section class="slide" data-id="07-impact" data-tag="07 / 08 · IMPACT & SIMPLIFICATION">
       <div>
         <div class="eyebrow">RESULTS · 效果如何 · 减少了什么内容</div>
-        <h2 class="stitle">留下 → 要点 + 出处 → 核对 → 复盘，已在真实收集中高频验证</h2>
+        <h2 class="stitle">留下 → 要点 + 出处 → 核对 → 复盘，越用越顺手</h2>
       </div>
 
       <div class="kpi-grid">
@@ -687,14 +687,14 @@ body.capture-mode #deck-controls { display: none !important; }
           <div class="sub">Node 原生模块 + 纯静态 MV3 插件</div>
         </div>
         <div class="kpi">
-          <div class="num" id="factJobs">25 次</div>
-          <div class="lbl">真实 GitHub 克隆任务</div>
-          <div class="sub" id="factJobsSub">22 个参考仓已归档本地知识库</div>
+          <div class="num">随手留</div>
+          <div class="lbl">灵感来了 Alt+R 一键留下</div>
+          <div class="sub">不打断阅读，收藏不再吃灰</div>
         </div>
         <div class="kpi">
-          <div class="num" id="factCol">30 条</div>
-          <div class="lbl">collected.json 结构化沉淀</div>
-          <div class="sub" id="factColSub">23 条 collection + 7 个 clone 站点</div>
+          <div class="num">随时读</div>
+          <div class="lbl">手机上也能读自己收藏的内容</div>
+          <div class="sub">AI 整理好要点，出处随查随到</div>
         </div>
       </div>
 
@@ -747,6 +747,7 @@ body.capture-mode #deck-controls { display: none !important; }
             <h3 style="margin-top:14px;font-size:30px">留下来的内容，AI 接手消化</h3>
             <ul style="margin-top:14px">
               <li><strong>稍后读真的读</strong>：AI 助手读取本地清单，抓正文转 Markdown，帮你把文章真正读完</li>
+              <li><strong>手机随时读</strong>：整理好的收藏在手机上也能接着读、接着复盘</li>
               <li><strong>整站克隆留设计</strong>：登记的好网站自动离线化，完整保留页面设计</li>
               <li><strong>长视频提炼</strong>：太长的视频先留坐标，后续自动下载、分析、提炼要点</li>
               <li><strong>每日总结</strong>：自动汇总当日收集，发送到微信 / 飞书</li>
@@ -1122,15 +1123,6 @@ body.capture-mode #deck-controls { display: none !important; }
     if (demoKind === 'demo-cli') renderDemoCli(p);
     else if (demoKind === 'demo-clone') renderDemoClone(p);
     else if (demoKind === 'demo-collect') renderDemoCollect(p);
-  };
-
-  window.setFacts = function({ jobsTotal, jobsDone, colTotal, colCollection, colClone }) {
-    if (jobsTotal != null) document.getElementById('factJobs').textContent = `${jobsTotal} 次`;
-    if (jobsDone != null) document.getElementById('factJobsSub').textContent = `${jobsDone} 个参考仓已归档本地知识库`;
-    if (colTotal != null) document.getElementById('factCol').textContent = `${colTotal} 条`;
-    if (colCollection != null && colClone != null) {
-      document.getElementById('factColSub').textContent = `${colCollection} 条 collection + ${colClone} 个 clone 站点`;
-    }
   };
 
   // Interactive browser navigation

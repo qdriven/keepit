@@ -597,11 +597,9 @@ async function main() {
   fs.mkdirSync(WORK_DIR, { recursive: true });
 
   const outMp4 = cli.out || DEFAULT_OUT_MP4;
-  const facts = readRepoFacts();
   const chromePath = findChrome();
 
-  console.log(`[1/4] 核对仓库真实数据 & 合成旁白语音 (provider=${ttsCfg.provider}, voice=${ttsCfg.provider === 'say' ? ttsCfg.sayVoice : ttsCfg.voice})…`);
-  console.log(`      facts: jobs=${facts.jobsTotal} (${facts.jobsDone} done), collected=${facts.colTotal} (${facts.colCollection} collection / ${facts.colClone} clone)`);
+  console.log(`[1/4] 合成旁白语音 (provider=${ttsCfg.provider}, voice=${ttsCfg.provider === 'say' ? ttsCfg.sayVoice : ttsCfg.voice})…`);
 
   let totalDuration = 0;
   for (const slide of spec.slides) {
@@ -638,9 +636,6 @@ async function main() {
     const deckUrl = pathToFileURL(path.join(__dirname, 'index.html')).href + '?capture=1';
     await cdp.send('Page.navigate', { url: deckUrl });
     await new Promise((r) => setTimeout(r, 500));
-    await cdp.send('Runtime.evaluate', {
-      expression: `window.setFacts(${JSON.stringify(facts)})`,
-    });
 
     for (let sIdx = 0; sIdx < spec.slides.length; sIdx++) {
       const slide = spec.slides[sIdx];

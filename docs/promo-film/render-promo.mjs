@@ -599,9 +599,6 @@ async function main() {
     const stageUrl = pathToFileURL(htmlPath).href + '?capture=1';
     await cdp.send('Page.navigate', { url: stageUrl });
     await new Promise((r) => setTimeout(r, 450));
-    await cdp.send('Runtime.evaluate', {
-      expression: `window.setPromoFacts(${JSON.stringify(facts)})`,
-    });
 
     // Export high-res PNG verification stills for each act first
     for (const act of spec.acts) {

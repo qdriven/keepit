@@ -43,4 +43,24 @@ function msg(t, k) {
   el.className = k;
 }
 
+// 帮助卡片：一键复制启动命令
+document.querySelectorAll('.copy-btn[data-cmd]').forEach((btn) => {
+  btn.onclick = async () => {
+    const cmd = btn.dataset.cmd;
+    try {
+      await navigator.clipboard.writeText(cmd);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = cmd;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    btn.textContent = '✓ 已复制';
+    btn.classList.add('ok');
+    setTimeout(() => { btn.textContent = '复制'; btn.classList.remove('ok'); }, 1500);
+  };
+});
+
 load();

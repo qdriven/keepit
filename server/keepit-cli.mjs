@@ -177,7 +177,7 @@ function cmdJobs(pos, opts) {
   const cfg = buildCfg(opts);
   const core = new KeepItCore(cfg);
   const jobs = core.getJobs(opts.limit || 50);
-  const ICON = { queued: '⏳', running: '🔄', retrying: '🔁', interrupted: '⚡', done: '✅', failed: '❌' };
+  const ICON = { queued: '⏳', running: '🔄', retrying: '🔁', interrupted: '⚡', cancelled: '🚫', done: '✅', failed: '❌' };
   if (!jobs.length) { out('no clone history yet'); return; }
   out(`clone history (${jobs.length}):`);
   for (const j of jobs) {
@@ -199,6 +199,23 @@ async function cmdRetry(pos, opts) {
   if (r.skipped) { out(`job ${id} already ${r.job.status}, not re-queued`); return; }
   out(`re-queued job ${r.job.id} in place (same record, status now ${r.job.status})`);
   out('run `jobs` to watch progress, or start the server to let it drain.');
+}
+
+// ---------- cancel ----------
+async function cmdCancel(pos, opts) {
+  const id = pos[0];
+  if (!id) { err('usage: cancel <job-id>'); process.exit(2); }
+  const cfg = buildCfg(opts);
+  const core = new KeepItCore(cfg);
+  const r = core.cancelJob(id);
+  if (r.error) { err('error: ' + r.error); process.exit(1); }
+  if (r.skipped) { out(`job ${id} already ${r.job.status}, not cancellable`); return; }
+  if (r.cancelling) {
+    out(`cancel requested for job ${id} (git process killed; status will become cancelled)`);
+    out('注意: 若该任务由后台服务执行，请用插件或 POST /api/cancel 取消，CLI 只能处理本进程内的任务');
+    return;
+  }
+  out(`job ${id} cancelled (removed from queue, status: ${r.job.status})`);
 }
 
 // ---------- server ----------
@@ -286,6 +303,7 @@ usage:
   keepit-cli.mjs list   [--category X] [--workspace-id ws0]
   keepit-cli.mjs jobs   [--limit N]
   keepit-cli.mjs retry  <job-id>
+  keepit-cli.mjs cancel <job-id>
   keepit-cli.mjs server [--port N] [--token T] [--watch-clipboard] [--max-concurrent N] [--workspace D] ...
   keepit-cli.mjs help
 
@@ -298,6 +316,7 @@ switch (sub) {
   case 'list': cmdList(pos, opts); break;
   case 'jobs': cmdJobs(pos, opts); break;
   case 'retry': await cmdRetry(pos, opts); break;
+  case 'cancel': await cmdCancel(pos, opts); break;
   case 'collect': cmdCollect(pos, opts); break;
   case 'collected': cmdCollected(pos, opts); break;
   case 'clone-website': cmdCloneWebsite(pos, opts); break;

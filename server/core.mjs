@@ -189,12 +189,16 @@ export function netArgs(cfg, url) {
 
 /**
  * Run a command. `onStderr(chunk)` is called for each stderr write (used to
- * parse git --progress lines). Returns { code, stdout, stderr }.
+ * parse git --progress lines). `onSpawn(child)` exposes the child process so
+ * callers can kill it (job cancel). Returns { code, stdout, stderr }.
  */
 export function run(cmd, args, cwd, opts = {}) {
   const onStderr = opts.onStderr;
+  const onSpawn = opts.onSpawn;
   return new Promise((resolve) => {
-    const child = spawn(cmd, args, { cwd, windowsHide: true });
+    // 支持 cancel 的命令用独立进程组启动，便于整组杀灭（git 会派生 git-remote-* 子进程）
+    const child = spawn(cmd, args, { cwd, windowsHide: true, detached: Boolean(onSpawn) });
+    if (onSpawn) { try { onSpawn(child); } catch {} }
     let stdout = '', stderr = '';
     let done = false;
     const finish = (code) => {
@@ -535,7 +539,7 @@ export function jobCommand(cfg, ws, kind, category, url, name) {
  * Clone or update a repo under referencesRoot/<category>/<name>.
  * `onProgress({ stage, percent })` receives parsed git progress lines.
  */
-export async function doClone(cfg, { workspace, category, url, name }, onProgress) {
+export async function doClone(cfg, { workspace, category, url, name, onSpawn }, onProgress) {
   const ws = wsById(cfg.workspaces, workspace);
   const v = validateInputs(cfg, { workspace, category, url, name });
   if (v.code !== 0) return { code: v.code, body: { ok: false, error: v.error } };
@@ -579,7 +583,7 @@ export async function doClone(cfg, { workspace, category, url, name }, onProgres
       const p = parseGitProgress(chunk);
       if (p && onProgress) onProgress(p);
     } : undefined;
-    const r = await run('git', [...net.args, 'clone', '--progress', ...depthArgs, net.url, tmp], ws.dir, { onStderr: progressCb });
+    const r = await run('git', [...net.args, 'clone', '--progress', ...depthArgs, net.url, tmp], ws.dir, { onStderr: progressCb, onSpawn });
     if (r.code !== 0) {
       try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
       return { code: 500, body: { ok: false, error: 'git clone failed: ' + (r.stderr || r.stdout || 'unknown').trim().split('\n').slice(-3).join(' | ') } };
@@ -608,7 +612,7 @@ export async function doClone(cfg, { workspace, category, url, name }, onProgres
     const p = parseGitProgress(chunk);
     if (p && onProgress) onProgress(p);
   } : undefined;
-  const pr = await run('git', [...net.args, '-C', dest, 'pull', '--ff-only', '--progress', ...(cfg.full ? [] : ['--depth=1'])], undefined, { onStderr: progressCb });
+  const pr = await run('git', [...net.args, '-C', dest, 'pull', '--ff-only', '--progress', ...(cfg.full ? [] : ['--depth=1'])], undefined, { onStderr: progressCb, onSpawn });
   if (pr.code !== 0) {
     return { code: 500, body: { ok: false, error: 'git pull failed: ' + (pr.stderr || pr.stdout).trim().split('\n').slice(-3).join(' | '), path: dest } };
   }
@@ -622,7 +626,8 @@ export class KeepItCore {
     this.JOBS = [];
     this._jobSeq = 0;
     this.pending = [];
-    this.running = new Set(); // in-flight job promises; bounded by cfg.maxConcurrent
+    this.running = new Set();      // in-flight job promises; bounded by cfg.maxConcurrent
+    this.activeProcs = new Map();  // jobId → git child process (for cancel)
     const { interrupted, maxSeq } = this._restore(cfg.jobsFile);
     this._jobSeq = maxSeq; // 跨重启保持 id 序号唯一
     // 断电/重启后自动续跑被中断的克隆。git 本身不支持断点续传（pack 中断即重来），
@@ -668,7 +673,7 @@ export class KeepItCore {
   pump() {
     while (this.running.size < this.cfg.maxConcurrent && this.pending.length) {
       const next = this.pending.shift();
-      const p = next().catch(() => {}).finally(() => {
+      const p = next.fn().catch(() => {}).finally(() => {
         this.running.delete(p);
         this.persistJobs();
         this.pump();
@@ -682,6 +687,10 @@ export class KeepItCore {
     const v = validateInputs(this.cfg, { workspace, category, url, name });
     if (v.code !== 0) return { error: v.error };
     const { urlNorm, repoName } = v;
+    // 去重：同一目标目录的任务已在队列中（queued/running/retrying/interrupted）就不重复入队
+    const destPath = path.join(ws.dir, 'references', category, repoName);
+    const dup = this.JOBS.find((j) => ['queued', 'running', 'retrying', 'interrupted'].includes(j.status) && j.path === destPath);
+    if (dup) return { duplicate: true, job: dup };
     const job = {
       id: 'job-' + Date.now().toString(36) + '-' + (++this._jobSeq),
       status: 'queued',
@@ -705,16 +714,20 @@ export class KeepItCore {
   // 把 job 放入待执行队列并启动泵。runner 直接引用同一个 job 对象，
   // 因此 retry / auto-resume 复用同一条记录，状态在原地更新。
   _queueJob(job) {
-    this.pending.push(async () => {
+    this.pending.push({ job, fn: async () => {
       const ws = wsById(this.cfg.workspaces, job.workspace);
       job.status = 'running';
       this.persistJobs();
       while (job.attempt < this.cfg.retry) {
+        if (job.cancelRequested) break;
         job.attempt++;
         try {
-          const r = await doClone(this.cfg, { workspace: job.workspace, category: job.category, url: job.url, name: job.name }, (p) => {
-            job.progress = p;
-          });
+          const r = await doClone(this.cfg, {
+            workspace: job.workspace, category: job.category, url: job.url, name: job.name,
+            onSpawn: (child) => this.activeProcs.set(job.id, child),
+          }, (p) => { job.progress = p; });
+          this.activeProcs.delete(job.id);
+          if (job.cancelRequested) break;
           if (r.code < 400) {
             job.status = 'done';
             job.kind = r.body.action === 'pull' ? 'pull' : 'clone';
@@ -726,20 +739,31 @@ export class KeepItCore {
           job.error = (r.body && r.body.error) || 'unknown error';
           if (r.code < 500) break; // 4xx 不重试（参数/冲突类错误）
         } catch (e) {
+          this.activeProcs.delete(job.id);
+          if (job.cancelRequested) break;
           job.error = e.message;
         }
+        if (job.cancelRequested) break;
         if (job.attempt < this.cfg.retry) {
           job.status = 'retrying';
           job.retryAt = new Date().toISOString();
           await new Promise((r2) => setTimeout(r2, 2000 * Math.pow(2, job.attempt - 1)));
+          if (job.cancelRequested) break;
           job.status = 'running';
           job.progress = null;
         }
       }
-      if (job.status !== 'done') job.status = 'failed';
+      if (job.cancelRequested) {
+        job.cancelRequested = false;
+        job.status = 'cancelled';
+        job.error = null;
+        job.progress = null;
+      } else if (job.status !== 'done') {
+        job.status = 'failed';
+      }
       job.finishedAt = new Date().toISOString();
       console.log(`[keepit] job ${job.id} ${job.status}${job.error ? ' — ' + job.error : ''}`);
-    });
+    } });
     this.pump();
   }
 
@@ -751,9 +775,43 @@ export class KeepItCore {
     job.progress = null;
     job.retryAt = null;
     job.finishedAt = null;
+    job.cancelRequested = false;
     this.persistJobs();
     this._queueJob(job);
     return job;
+  }
+
+  // 取消任务：queued 直接移出队列；running/retrying 杀掉 git 进程，runner 感知后标记 cancelled
+  cancelJob(id) {
+    const job = this.findJob(id);
+    if (!job) return { error: 'unknown job: ' + id };
+    if (job.status === 'queued') {
+      const idx = this.pending.findIndex((e) => e.job.id === id);
+      if (idx >= 0) this.pending.splice(idx, 1);
+      job.status = 'cancelled';
+      job.error = null;
+      job.progress = null;
+      job.finishedAt = new Date().toISOString();
+      this.persistJobs();
+      console.log(`[keepit] job ${job.id} cancelled (was queued, removed from queue)`);
+      return { job, cancelled: true };
+    }
+    if (job.status === 'running' || job.status === 'retrying') {
+      job.cancelRequested = true;
+      const child = this.activeProcs.get(id);
+      if (child && child.exitCode == null && child.signalCode == null) {
+        // git 会派生 git-remote-* 子进程并持有 stdio 管道，必须整组杀灭
+        try { process.kill(-child.pid, 'SIGTERM'); } catch { try { child.kill('SIGTERM'); } catch {} }
+        setTimeout(() => {
+          if (child.exitCode == null && child.signalCode == null) {
+            try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch {} }
+          }
+        }, 1500);
+      }
+      console.log(`[keepit] job ${job.id} cancel requested (git process ${child ? 'killed' : 'not found yet'})`);
+      return { job, cancelling: true };
+    }
+    return { job, skipped: true };
   }
 
   getJobs(limit = 50) {

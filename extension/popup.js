@@ -542,7 +542,8 @@ $('go').onclick = async () => {
   try {
     const body = JSON.stringify({ workspace: state.workspace, category, url: r.url, name: r.name });
     const res = await fetchApi('/api/clone', { method: 'POST', body, headers: { 'Content-Type': 'application/json' } });
-    setStatus(`已入队 (${res.job.id}) — ${res.job.path}`, 'ok');
+    if (res.duplicate) setStatus('该任务已在队列中 — 无需重复提交', 'ok');
+    else setStatus(`已入队 (${res.job.id}) — ${res.job.path}`, 'ok');
     if (state.jobsOpen) { renderJobs(); startJobsPolling(); }
   } catch (e) {
     setStatus('失败: ' + e.message, 'err');
@@ -580,7 +581,7 @@ async function renderJobs() {
     const jobs = data.jobs || [];
     $('concInfo').textContent = `并发 ${data.running}/${data.maxConcurrent}`;
     if (!jobs.length) { list.innerHTML = '<span class="pill gray">暂无记录</span>'; return; }
-    const ICON = { queued: '⏳', running: '🔄', retrying: '🔁', interrupted: '⚡', done: '✅', failed: '❌' };
+    const ICON = { queued: '⏳', running: '🔄', retrying: '🔁', interrupted: '⚡', cancelled: '🚫', done: '✅', failed: '❌' };
     const now = Date.now();
     list.innerHTML = jobs.map((j) => {
       const p = j.progress || {};
@@ -608,9 +609,10 @@ async function renderJobs() {
         <div class="jcmd">${escapeHtml(j.command)}</div>
         ${j.error ? `<div class="jerr">${escapeHtml(j.error)}</div>` : ''}
         ${j.status === 'failed' ? `<button class="retry" data-id="${escapeHtml(j.id)}">重跑</button>` : ''}
+        ${['queued', 'running', 'retrying'].includes(j.status) ? `<button class="retry" data-cancel="${escapeHtml(j.id)}">取消</button>` : ''}
       </div>`;
     }).join('');
-    list.querySelectorAll('.retry').forEach((b) => {
+    list.querySelectorAll('.retry[data-id]').forEach((b) => {
       b.onclick = async () => {
         b.disabled = true;
         try {
@@ -618,6 +620,16 @@ async function renderJobs() {
           setStatus('已重新入队 — 后台执行中', 'ok');
           setTimeout(renderJobs, 300);
         } catch (e) { setStatus('重跑失败: ' + e.message, 'err'); }
+      };
+    });
+    list.querySelectorAll('[data-cancel]').forEach((b) => {
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          await fetchApi('/api/cancel', { method: 'POST', body: JSON.stringify({ id: b.dataset.cancel }), headers: { 'Content-Type': 'application/json' } });
+          setStatus('已请求取消 — 排队任务直接移除，执行中的会终止 git 进程', 'ok');
+          setTimeout(renderJobs, 300);
+        } catch (e) { setStatus('取消失败: ' + e.message, 'err'); b.disabled = false; }
       };
     });
   } catch (e) {

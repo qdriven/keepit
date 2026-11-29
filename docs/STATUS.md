@@ -18,7 +18,7 @@
 - **CLI**（`server/keepit-cli.mjs`）：`clone / list / jobs / retry / collect / collected / clone-website / server`，与服务共用 `server/core.mjs`，历史同写 `server/jobs.json`。适合 agent 直接调用。
 - **安装与服务管理**：`scripts/install.sh` 一键安装（依赖检查 → 后台启动 → 引导装插件）；`scripts/service.sh start/stop/status/logs/restart/enable/disable`，macOS 支持 launchd 开机自启 + 崩溃拉起（`com.innate.keepit.plist`）。
 - **安全**：只监听 `127.0.0.1`；带 Origin 的请求只放行浏览器扩展；clone 目标限制在 workspace 的 `references/` 内（含路径穿越防护）。
-- **可靠性**：失败重跑原地更新同一记录（不留旧 failed 记录）；断电/重启后被中断的任务自动续跑（`autoResume`，默认开）；克隆走 `*.partial` 临时目录 + 成功后原子改名，正式目录无半成品（git 无断点续传，浅克隆重跑代价小）。
+- **可靠性**：失败重跑原地更新同一记录（不留旧 failed 记录）；排队/执行中的任务可取消（排队直接移除、执行中整组杀灭 git 进程，状态 → cancelled，之后仍可重跑）；同一目标目录已在队列中时不重复入队；断电/重启后被中断的任务自动续跑（`autoResume`，默认开）；克隆走 `*.partial` 临时目录 + 成功后原子改名，正式目录无半成品（git 无断点续传，浅克隆重跑代价小）。
 - **用户设置（server/settings.json，插件卸载不丢失）**：首启交互确认默认收集地址与 topics 类别；插件 Clone tab 可增删类别、切换默认地址，改动 POST 回 `/api/settings` 持久化；`workspaceDir` 变更需重启服务，其余即时生效。`ws0`/`ws1` 是 workspace 内部编号（按启动顺序分配），界面显示目录名。
 
 ### 稍后读 / 克隆网站（记录功能可用，处理逻辑待实现）

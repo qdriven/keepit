@@ -10,6 +10,8 @@
  *                                        202 on enqueue; git runs in background
  *   GET /api/jobs                      → { jobs, running, maxConcurrent } recent records
  *   POST /api/retry                    → body { id } re-queues a failed clone record
+ *   POST /api/cancel                   → body { id } cancel a queued (removed) or running
+ *                                        (git process killed) job; status becomes cancelled
  *
  * 用户设置 (server/settings.json，插件卸载也不丢失):
  *   GET  /api/settings                 → { defaultWorkspaceId, topics, workspaces }
@@ -238,6 +240,7 @@ const server = http.createServer(async (req, res) => {
       }
       const job = core.enqueueClone(body);
       if (job.error) return fail(res, 400, job.error);
+      if (job.duplicate) return ok(res, { duplicate: true, job: { id: job.job.id, status: job.job.status, path: job.job.path } });
       return send(res, 202, { ok: true, queued: true, job: { id: job.id, status: job.status, path: job.path } });
     }
     if (u.pathname === '/api/jobs') {
@@ -255,6 +258,14 @@ const server = http.createServer(async (req, res) => {
       if (r.error) return fail(res, 404, r.error);
       if (r.skipped) return ok(res, { job: { id: r.job.id, status: r.job.status }, skipped: true });
       return send(res, 202, { ok: true, queued: true, job: { id: r.job.id, status: r.job.status, retriedFrom: body.id } });
+    }
+    if (u.pathname === '/api/cancel' && req.method === 'POST') {
+      let body;
+      try { body = JSON.parse(await readBody(req)); } catch { return fail(res, 400, 'bad json'); }
+      const r = core.cancelJob(body.id);
+      if (r.error) return fail(res, 404, r.error);
+      if (r.skipped) return ok(res, { job: { id: r.job.id, status: r.job.status }, skipped: true });
+      return ok(res, { job: { id: r.job.id, status: r.job.status }, cancelled: !r.cancelling, cancelling: Boolean(r.cancelling) });
     }
     // ---------- 用户设置（server/settings.json，插件卸载不丢失）----------
     if (u.pathname === '/api/settings' && req.method === 'GET') {

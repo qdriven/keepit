@@ -82,7 +82,8 @@ scripts/service.sh disable
 - **Clone**：在 GitHub 仓库页选择 workspace 和类别（读取自 `references/` 实时目录），点 Clone。目录已存在且 origin 相同时改为 `pull`。服务离线时降级为复制 `git clone` 命令。
 - **稍后读**：自动带入当前页地址和标题，可补备注，以 `category: "collection"` 写入 `server/collected.json`；列表支持按 `全部 / collection / clone` 筛选与删除。
 - **克隆网站**：自动识别并填入当前页网址（可手动修改），点击后以 `category: "clone"` 记录到 `server/collected.json`（含规划路径 `references/websites/<name>`，待后续克隆处理）。
-- **历史 / 进度**：显示状态、进度条、命令和错误，2 秒刷新一次；失败的任务可以重跑（原地更新同一条记录的状态）。
+- **历史 / 进度**：显示状态、进度条、命令和错误，2 秒刷新一次；失败的任务可以重跑（原地更新同一条记录的状态），排队/执行中的任务可以取消。
+- **队列去重**：同一目标目录的仓库已在队列中（排队/执行中/重试中）时，再次提交会返回已在队列提示，不会重复入队。
 
 ## CLI
 
@@ -106,7 +107,8 @@ GET  /api/ping | /api/workspaces
 GET  /api/tree?workspace=ws0               references 类别树
 GET  /api/registry?workspace=ws0           解析 registry_references.yaml
 GET  /api/list?workspace=&category=        类别下已有的仓库
-POST /api/clone          {workspace, category, url, name?}  → 202 入队
+POST /api/clone          {workspace, category, url, name?}  → 202 入队（已在队列中则 200 + duplicate）
+POST /api/cancel         {id}  取消任务：排队中直接移除，执行中终止 git 进程（状态 → cancelled）
 GET  /api/jobs           POST /api/retry {id}
 GET  /api/collected[?category=collection|clone]
 GET  /api/settings          默认收集地址 + topics（server/settings.json）

@@ -1,12 +1,12 @@
-/* CloneIt core — shared logic for the server (HTTP) and CLI entry points.
+/* KeepIt core — shared logic for the server (HTTP) and CLI entry points.
  *
  * Zero-dependency Node ≥ 18. Holds: config parsing, git execution (with
  * progress parsing), clone/pull logic, async job queue with history
  * persistence, references tree / registry scanning, collected-link storage
- * (收藏: record article addresses locally, no crawling yet) and the
+ * (稍后读 read later: record article addresses locally, no crawling yet) and the
  * clone-website placeholder (处理逻辑留空, planned for later).
  *
- * Both clone-it-server.mjs and clone-it-cli.mjs import this and add
+ * Both keepit-server.mjs and keepit-cli.mjs import this and add
  * their own surface (HTTP routes / command-line).
  */
 'use strict';
@@ -21,18 +21,48 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export const VERSION = '0.3.0';
 export const DEFAULT_PORT = 7420;
-export const DEFAULT_CONFIG_FILE = path.resolve(__dirname, '..', 'cloneit.config.json');
+export const DEFAULT_CONFIG_FILE = path.resolve(__dirname, '..', 'keepit.config.json');
 export const ORIGIN_ALLOW = new Set([
   'chrome-extension://',
   'moz-extension://',
 ]);
 
 // Request token header used when --token is set.
-export const TOKEN_HEADER = 'x-cloneit-token';
+export const TOKEN_HEADER = 'x-keepit-token';
 
-const BOOL_FLAGS = new Set(['--watch-clipboard', '--no-pull', '--full']);
+// ---------- user settings (server/settings.json, survives extension uninstall) ----------
+export const DEFAULT_TOPICS = ['skills', 'plugins', 'products', 'others'];
+export const SETTINGS_FILE = path.join(__dirname, 'settings.json');
 
-function expandHome(p) {
+export function loadSettings() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveSettings(patch) {
+  const next = { ...loadSettings(), ...patch };
+  try { fs.writeFileSync(SETTINGS_FILE, JSON.stringify(next, null, 2) + '\n'); } catch {}
+  return next;
+}
+
+// topic names become directory names under references/<topic>/
+export function validTopicName(t) {
+  return typeof t === 'string' && /^[\w][\w.-]{0,39}$/.test(t) && !t.includes('..');
+}
+
+export function settingsTopics(s = loadSettings()) {
+  return Array.isArray(s.topics) && s.topics.length && s.topics.every(validTopicName)
+    ? s.topics
+    : [...DEFAULT_TOPICS];
+}
+
+const BOOL_FLAGS = new Set(['--watch-clipboard', '--no-pull', '--full', '--auto-resume']);
+
+export function expandHome(p) {
   if (typeof p !== 'string') return p;
   if (p === '~') return os.homedir();
   if (p.startsWith('~/') || p.startsWith('~\\')) return path.join(os.homedir(), p.slice(2));
@@ -80,7 +110,7 @@ export function loadConfigFile(configPath, required = false) {
   return { data: raw, loaded: configPath };
 }
 
-// ---------- config (precedence: CLI > env CLONEIT_* > cloneit.config.json > default) ----------
+// ---------- config (precedence: CLI > env KEEPIT_* > keepit.config.json > default) ----------
 export function parseConfig(argv = [], env = process.env) {
   const argVal = (name) => {
     const i = argv.lastIndexOf(name);
@@ -88,7 +118,7 @@ export function parseConfig(argv = [], env = process.env) {
   };
   const flags = new Set(argv.filter((a) => BOOL_FLAGS.has(a)));
 
-  const explicitCfg = pickStr(argVal('--config'), env.CLONEIT_CONFIG);
+  const explicitCfg = pickStr(argVal('--config'), env.KEEPIT_CONFIG);
   const cfgPath = explicitCfg ? path.resolve(expandHome(explicitCfg)) : DEFAULT_CONFIG_FILE;
   const { data: fileCfg, loaded: loadedConfigFile } = loadConfigFile(cfgPath, Boolean(explicitCfg));
   const cfgDir = path.dirname(cfgPath);
@@ -97,8 +127,8 @@ export function parseConfig(argv = [], env = process.env) {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--workspace' && argv[i + 1]) cliWs.push(path.resolve(expandHome(argv[++i])));
   }
-  const envWs = typeof env.CLONEIT_WORKSPACE === 'string' && env.CLONEIT_WORKSPACE.trim()
-    ? env.CLONEIT_WORKSPACE.split(path.delimiter).map((s) => s.trim()).filter(Boolean).map((d) => path.resolve(expandHome(d)))
+  const envWs = typeof env.KEEPIT_WORKSPACE === 'string' && env.KEEPIT_WORKSPACE.trim()
+    ? env.KEEPIT_WORKSPACE.split(path.delimiter).map((s) => s.trim()).filter(Boolean).map((d) => path.resolve(expandHome(d)))
     : [];
   const rawCfgWs = Array.isArray(fileCfg.workspaces) ? fileCfg.workspaces
     : Array.isArray(fileCfg.workspace) ? fileCfg.workspace
@@ -120,18 +150,20 @@ export function parseConfig(argv = [], env = process.env) {
     argv,
     loadedConfigFile,
     workspaceExplicit,
-    port: parseNum(argVal('--port')) ?? parseNum(env.CLONEIT_PORT) ?? parseNum(fileCfg.port) ?? DEFAULT_PORT,
-    token: pickStr(argVal('--token'), env.CLONEIT_TOKEN, fileCfg.token),
-    browser: pickStr(argVal('--browser'), env.CLONEIT_BROWSER, fileCfg.browser),
-    watchClipboard: flags.has('--watch-clipboard') ? true : (parseBool(env.CLONEIT_WATCH_CLIPBOARD) ?? parseBool(fileCfg.watchClipboard) ?? false),
-    noPull: flags.has('--no-pull') ? true : (parseBool(env.CLONEIT_NO_PULL) ?? parseBool(fileCfg.noPull) ?? false),
-    full: flags.has('--full') ? true : (parseBool(env.CLONEIT_FULL) ?? parseBool(fileCfg.full) ?? false),
-    cloneTimeout: parseNum(argVal('--clone-timeout')) ?? parseNum(env.CLONEIT_CLONE_TIMEOUT) ?? parseNum(fileCfg.cloneTimeout) ?? 0,
-    mirror: pickStr(argVal('--mirror'), env.CLONEIT_MIRROR, fileCfg.mirror),
-    proxy: pickStr(argVal('--proxy'), env.CLONEIT_PROXY, fileCfg.proxy),
-    retry: Math.max(1, parseNum(argVal('--retry')) ?? parseNum(env.CLONEIT_RETRY) ?? parseNum(fileCfg.retry) ?? 3),
+    port: parseNum(argVal('--port')) ?? parseNum(env.KEEPIT_PORT) ?? parseNum(fileCfg.port) ?? DEFAULT_PORT,
+    token: pickStr(argVal('--token'), env.KEEPIT_TOKEN, fileCfg.token),
+    browser: pickStr(argVal('--browser'), env.KEEPIT_BROWSER, fileCfg.browser),
+    watchClipboard: flags.has('--watch-clipboard') ? true : (parseBool(env.KEEPIT_WATCH_CLIPBOARD) ?? parseBool(fileCfg.watchClipboard) ?? false),
+    noPull: flags.has('--no-pull') ? true : (parseBool(env.KEEPIT_NO_PULL) ?? parseBool(fileCfg.noPull) ?? false),
+    // 重启后自动续跑被中断的克隆任务（git 无断点续传，浅克隆重跑代价小）
+    autoResume: flags.has('--auto-resume') ? true : (parseBool(env.KEEPIT_AUTO_RESUME) ?? parseBool(fileCfg.autoResume) ?? true),
+    full: flags.has('--full') ? true : (parseBool(env.KEEPIT_FULL) ?? parseBool(fileCfg.full) ?? false),
+    cloneTimeout: parseNum(argVal('--clone-timeout')) ?? parseNum(env.KEEPIT_CLONE_TIMEOUT) ?? parseNum(fileCfg.cloneTimeout) ?? 0,
+    mirror: pickStr(argVal('--mirror'), env.KEEPIT_MIRROR, fileCfg.mirror),
+    proxy: pickStr(argVal('--proxy'), env.KEEPIT_PROXY, fileCfg.proxy),
+    retry: Math.max(1, parseNum(argVal('--retry')) ?? parseNum(env.KEEPIT_RETRY) ?? parseNum(fileCfg.retry) ?? 3),
     // max concurrent clone jobs; default 5 (user requirement: at most 5 in parallel)
-    maxConcurrent: Math.max(1, parseNum(argVal('--max-concurrent')) ?? parseNum(env.CLONEIT_MAX_CONCURRENT) ?? parseNum(fileCfg.maxConcurrent) ?? 5),
+    maxConcurrent: Math.max(1, parseNum(argVal('--max-concurrent')) ?? parseNum(env.KEEPIT_MAX_CONCURRENT) ?? parseNum(fileCfg.maxConcurrent) ?? 5),
     workspaces: WORKSPACES,
     jobsFile: path.join(__dirname, 'jobs.json'),
   };
@@ -157,12 +189,16 @@ export function netArgs(cfg, url) {
 
 /**
  * Run a command. `onStderr(chunk)` is called for each stderr write (used to
- * parse git --progress lines). Returns { code, stdout, stderr }.
+ * parse git --progress lines). `onSpawn(child)` exposes the child process so
+ * callers can kill it (job cancel). Returns { code, stdout, stderr }.
  */
 export function run(cmd, args, cwd, opts = {}) {
   const onStderr = opts.onStderr;
+  const onSpawn = opts.onSpawn;
   return new Promise((resolve) => {
-    const child = spawn(cmd, args, { cwd, windowsHide: true });
+    // 支持 cancel 的命令用独立进程组启动，便于整组杀灭（git 会派生 git-remote-* 子进程）
+    const child = spawn(cmd, args, { cwd, windowsHide: true, detached: Boolean(onSpawn) });
+    if (onSpawn) { try { onSpawn(child); } catch {} }
     let stdout = '', stderr = '';
     let done = false;
     const finish = (code) => {
@@ -296,12 +332,12 @@ export function listCategories(ws) {
     let entries;
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
-      if (!e.isDirectory() || e.name.startsWith('.')) continue;
+      if (!e.isDirectory() || e.name.startsWith('.') || e.name.endsWith('.partial')) continue;
       const rel = prefix ? prefix + '/' + e.name : e.name;
       const p = path.join(dir, e.name);
       let hasGit = false;
       try { hasGit = fs.existsSync(path.join(p, '.git')); } catch {}
-      const kids = fs.readdirSync(p, { withFileTypes: true }).filter((k) => k.isDirectory() && !k.name.startsWith('.'));
+      const kids = fs.readdirSync(p, { withFileTypes: true }).filter((k) => k.isDirectory() && !k.name.startsWith('.') && !k.name.endsWith('.partial'));
       const kidHasGit = kids.some((k) => { try { return fs.existsSync(path.join(p, k.name, '.git')); } catch { return false; } });
       if (hasGit || kidHasGit) out.push({ category: rel, leaf: hasGit });
       if (!hasGit && depth < 3) walk(p, rel, depth + 1);
@@ -316,14 +352,14 @@ export function listCategoryRepos(ws, category) {
   const dir = path.join(referencesRoot(ws), category);
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && !e.name.startsWith('.') && fs.existsSync(path.join(dir, e.name, '.git')))
+    .filter((e) => e.isDirectory() && !e.name.startsWith('.') && !e.name.endsWith('.partial') && fs.existsSync(path.join(dir, e.name, '.git')))
     .map((e) => e.name);
 }
 
 // ---------- collected & clone-website store (server/collected.json) ----------
 //
 // 统一存储在 server/collected.json，用 category 区分：
-//   - "collection": 收藏文章/网页地址（爬取内容任务待后续实现）
+//   - "collection": 稍后读文章/网页地址（爬取内容任务待后续实现）
 //   - "clone":      待克隆网站记录（整站克隆任务待后续实现）
 export const COLLECT_CATEGORIES = new Set(['collection', 'clone']);
 
@@ -483,6 +519,7 @@ export function validateInputs(cfg, { workspace, category, url, name }) {
   const urlNorm = url.replace(/\.git$/i, '');
   const repoName = name && /^[\w.-]+$/.test(name) ? name : urlNorm.split('/').pop();
   if (!repoName) return { code: 400, error: 'cannot derive repo name' };
+  if (/\.partial$/i.test(repoName)) return { code: 400, error: 'name cannot end with .partial (reserved for in-progress clones)' };
   return { code: 0, urlNorm, repoName };
 }
 
@@ -502,7 +539,7 @@ export function jobCommand(cfg, ws, kind, category, url, name) {
  * Clone or update a repo under referencesRoot/<category>/<name>.
  * `onProgress({ stage, percent })` receives parsed git progress lines.
  */
-export async function doClone(cfg, { workspace, category, url, name }, onProgress) {
+export async function doClone(cfg, { workspace, category, url, name, onSpawn }, onProgress) {
   const ws = wsById(cfg.workspaces, workspace);
   const v = validateInputs(cfg, { workspace, category, url, name });
   if (v.code !== 0) return { code: v.code, body: { ok: false, error: v.error } };
@@ -537,24 +574,36 @@ export async function doClone(cfg, { workspace, category, url, name }, onProgres
   }
 
   if (!exists) {
-    for (const lock of ['shallow.lock', 'index.lock', 'config.lock']) {
-      try { fs.rmSync(path.join(gitDir, lock), { force: true }); } catch {}
-    }
+    // git clone 不支持断点续传（pack 中断即重来）：先克隆进 *.partial 临时目录，
+    // 成功后原子改名到位 —— 正式目录永远不会出现半成品；残留的 partial 直接重来。
+    const tmp = dest + '.partial';
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
     const net = netArgs(cfg, urlNorm + '.git');
     const progressCb = onProgress ? (chunk) => {
       const p = parseGitProgress(chunk);
       if (p && onProgress) onProgress(p);
     } : undefined;
-    const r = await run('git', [...net.args, 'clone', '--progress', ...depthArgs, net.url, dest], ws.dir, { onStderr: progressCb });
+    const r = await run('git', [...net.args, 'clone', '--progress', ...depthArgs, net.url, tmp], ws.dir, { onStderr: progressCb, onSpawn });
     if (r.code !== 0) {
-      try { if (fs.existsSync(gitDir) && !fs.existsSync(path.join(gitDir, 'HEAD'))) fs.rmSync(dest, { recursive: true, force: true }); } catch {}
+      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
       return { code: 500, body: { ok: false, error: 'git clone failed: ' + (r.stderr || r.stdout || 'unknown').trim().split('\n').slice(-3).join(' | ') } };
+    }
+    try {
+      fs.renameSync(tmp, dest);
+    } catch (e) {
+      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
+      return { code: 500, body: { ok: false, error: 'git clone succeeded but rename failed: ' + e.message } };
     }
     return { code: 200, body: { ok: true, action: 'clone', path: dest, name: repoName } };
   }
 
   const remote = await run('git', ['remote', 'get-url', 'origin'], dest);
-  const sameRemote = remote.code === 0 && String(remote.stdout).trim().replace(/\.git$/i, '') === urlNorm;
+  // origin 可能被 git insteadOf 改写（如 https→ssh 443），按 owner/repo 归一化比较
+  const remotePathOf = (u) => {
+    const m = String(u).trim().replace(/\.git$/i, '').match(/([\w.-]+)\/([\w.-]+)$/);
+    return m ? m[1].toLowerCase() + '/' + m[2].toLowerCase() : String(u).trim().replace(/\.git$/i, '');
+  };
+  const sameRemote = remote.code === 0 && remotePathOf(remote.stdout) === remotePathOf(urlNorm);
   if (!sameRemote) {
     return { code: 409, body: { ok: false, error: 'directory exists with a different origin: ' + dest, path: dest } };
   }
@@ -563,7 +612,7 @@ export async function doClone(cfg, { workspace, category, url, name }, onProgres
     const p = parseGitProgress(chunk);
     if (p && onProgress) onProgress(p);
   } : undefined;
-  const pr = await run('git', [...net.args, '-C', dest, 'pull', '--ff-only', '--progress', ...(cfg.full ? [] : ['--depth=1'])], undefined, { onStderr: progressCb });
+  const pr = await run('git', [...net.args, '-C', dest, 'pull', '--ff-only', '--progress', ...(cfg.full ? [] : ['--depth=1'])], undefined, { onStderr: progressCb, onSpawn });
   if (pr.code !== 0) {
     return { code: 500, body: { ok: false, error: 'git pull failed: ' + (pr.stderr || pr.stdout).trim().split('\n').slice(-3).join(' | '), path: dest } };
   }
@@ -571,37 +620,46 @@ export async function doClone(cfg, { workspace, category, url, name }, onProgres
 }
 
 // ---------- job queue + history ----------
-export class CloneItCore {
+export class KeepItCore {
   constructor(cfg) {
     this.cfg = cfg;
     this.JOBS = [];
-    let jobSeq = 0;
     this._jobSeq = 0;
     this.pending = [];
-    this.running = new Set(); // in-flight job promises; bounded by cfg.maxConcurrent
-    this._restore(cfg.jobsFile);
-    this._jobSeq = jobSeq;
+    this.running = new Set();      // in-flight job promises; bounded by cfg.maxConcurrent
+    this.activeProcs = new Map();  // jobId → git child process (for cancel)
+    const { interrupted, maxSeq } = this._restore(cfg.jobsFile);
+    this._jobSeq = maxSeq; // 跨重启保持 id 序号唯一
+    // 断电/重启后自动续跑被中断的克隆。git 本身不支持断点续传（pack 中断即重来），
+    // 但浅克隆重跑代价很小；临时目录 + 原子改名保证正式目录不留半成品。
+    if (cfg.autoResume !== false && interrupted.length) {
+      console.log(`[keepit] auto-resuming ${interrupted.length} interrupted job(s) from last run`);
+      for (const job of interrupted) this._requeue(job);
+      this.pump();
+    }
   }
 
   _restore(file) {
     try {
       const arr = JSON.parse(fs.readFileSync(file, 'utf8'));
       let maxSeq = 0;
+      const interrupted = [];
       for (const j of arr) {
         if (j && j.id && j.status) {
           if (j.status === 'running' || j.status === 'queued' || j.status === 'retrying') {
-            j.status = 'failed';
-            j.error = 'server restarted while this job was in flight — use retry to re-run';
+            j.status = 'interrupted';
+            j.error = '服务重启时任务在执行中 — 将自动续跑（auto-resume）';
+            interrupted.push(j);
           }
           this.JOBS.push(j);
           const n = Number((j.id || '').split('-').pop());
           if (n > maxSeq) maxSeq = n;
         }
       }
-      if (this.JOBS.length) console.log(`[cloneit] restored ${this.JOBS.length} job records from ${path.basename(file)}`);
-      return maxSeq;
+      if (this.JOBS.length) console.log(`[keepit] restored ${this.JOBS.length} job records from ${path.basename(file)}${interrupted.length ? ` (${interrupted.length} interrupted)` : ''}`);
+      return { interrupted, maxSeq };
     } catch {
-      return 0;
+      return { interrupted: [], maxSeq: 0 };
     }
   }
 
@@ -615,7 +673,7 @@ export class CloneItCore {
   pump() {
     while (this.running.size < this.cfg.maxConcurrent && this.pending.length) {
       const next = this.pending.shift();
-      const p = next().catch(() => {}).finally(() => {
+      const p = next.fn().catch(() => {}).finally(() => {
         this.running.delete(p);
         this.persistJobs();
         this.pump();
@@ -629,6 +687,10 @@ export class CloneItCore {
     const v = validateInputs(this.cfg, { workspace, category, url, name });
     if (v.code !== 0) return { error: v.error };
     const { urlNorm, repoName } = v;
+    // 去重：同一目标目录的任务已在队列中（queued/running/retrying/interrupted）就不重复入队
+    const destPath = path.join(ws.dir, 'references', category, repoName);
+    const dup = this.JOBS.find((j) => ['queued', 'running', 'retrying', 'interrupted'].includes(j.status) && j.path === destPath);
+    if (dup) return { duplicate: true, job: dup };
     const job = {
       id: 'job-' + Date.now().toString(36) + '-' + (++this._jobSeq),
       status: 'queued',
@@ -645,43 +707,111 @@ export class CloneItCore {
     };
     this.JOBS.unshift(job);
     if (this.JOBS.length > 200) this.JOBS.pop();
+    this._queueJob(job);
+    return job;
+  }
 
-    this.pending.push(async () => {
+  // 把 job 放入待执行队列并启动泵。runner 直接引用同一个 job 对象，
+  // 因此 retry / auto-resume 复用同一条记录，状态在原地更新。
+  _queueJob(job) {
+    this.pending.push({ job, fn: async () => {
+      const ws = wsById(this.cfg.workspaces, job.workspace);
       job.status = 'running';
       this.persistJobs();
       while (job.attempt < this.cfg.retry) {
+        if (job.cancelRequested) break;
         job.attempt++;
         try {
-          const r = await doClone(this.cfg, { workspace: ws.id, category, url, name }, (p) => {
-            job.progress = p;
-          });
+          const r = await doClone(this.cfg, {
+            workspace: job.workspace, category: job.category, url: job.url, name: job.name,
+            onSpawn: (child) => this.activeProcs.set(job.id, child),
+          }, (p) => { job.progress = p; });
+          this.activeProcs.delete(job.id);
+          if (job.cancelRequested) break;
           if (r.code < 400) {
             job.status = 'done';
             job.kind = r.body.action === 'pull' ? 'pull' : 'clone';
-            job.command = jobCommand(this.cfg, ws, job.kind, category, urlNorm, repoName);
+            job.command = jobCommand(this.cfg, ws, job.kind, job.category, job.url, job.name);
             job.error = null;
             job.progress = { stage: 'done', percent: 100 };
             break;
           }
-          if (r.code < 500) { job.error = (r.body && r.body.error) || 'unknown error'; break; }
           job.error = (r.body && r.body.error) || 'unknown error';
+          if (r.code < 500) break; // 4xx 不重试（参数/冲突类错误）
         } catch (e) {
+          this.activeProcs.delete(job.id);
+          if (job.cancelRequested) break;
           job.error = e.message;
         }
+        if (job.cancelRequested) break;
         if (job.attempt < this.cfg.retry) {
           job.status = 'retrying';
           job.retryAt = new Date().toISOString();
           await new Promise((r2) => setTimeout(r2, 2000 * Math.pow(2, job.attempt - 1)));
+          if (job.cancelRequested) break;
           job.status = 'running';
           job.progress = null;
         }
       }
-      if (job.status !== 'done') job.status = 'failed';
+      if (job.cancelRequested) {
+        job.cancelRequested = false;
+        job.status = 'cancelled';
+        job.error = null;
+        job.progress = null;
+      } else if (job.status !== 'done') {
+        job.status = 'failed';
+      }
       job.finishedAt = new Date().toISOString();
-      console.log(`[cloneit] job ${job.id} ${job.status}${job.error ? ' — ' + job.error : ''}`);
-    });
+      console.log(`[keepit] job ${job.id} ${job.status}${job.error ? ' — ' + job.error : ''}`);
+    } });
     this.pump();
+  }
+
+  // 复位既有 job 记录并重新入队（retry 与重启续跑共用）：同一条记录原地更新状态
+  _requeue(job) {
+    job.attempt = 0;
+    job.status = 'queued';
+    job.error = null;
+    job.progress = null;
+    job.retryAt = null;
+    job.finishedAt = null;
+    job.cancelRequested = false;
+    this.persistJobs();
+    this._queueJob(job);
     return job;
+  }
+
+  // 取消任务：queued 直接移出队列；running/retrying 杀掉 git 进程，runner 感知后标记 cancelled
+  cancelJob(id) {
+    const job = this.findJob(id);
+    if (!job) return { error: 'unknown job: ' + id };
+    if (job.status === 'queued') {
+      const idx = this.pending.findIndex((e) => e.job.id === id);
+      if (idx >= 0) this.pending.splice(idx, 1);
+      job.status = 'cancelled';
+      job.error = null;
+      job.progress = null;
+      job.finishedAt = new Date().toISOString();
+      this.persistJobs();
+      console.log(`[keepit] job ${job.id} cancelled (was queued, removed from queue)`);
+      return { job, cancelled: true };
+    }
+    if (job.status === 'running' || job.status === 'retrying') {
+      job.cancelRequested = true;
+      const child = this.activeProcs.get(id);
+      if (child && child.exitCode == null && child.signalCode == null) {
+        // git 会派生 git-remote-* 子进程并持有 stdio 管道，必须整组杀灭
+        try { process.kill(-child.pid, 'SIGTERM'); } catch { try { child.kill('SIGTERM'); } catch {} }
+        setTimeout(() => {
+          if (child.exitCode == null && child.signalCode == null) {
+            try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch {} }
+          }
+        }, 1500);
+      }
+      console.log(`[keepit] job ${job.id} cancel requested (git process ${child ? 'killed' : 'not found yet'})`);
+      return { job, cancelling: true };
+    }
+    return { job, skipped: true };
   }
 
   getJobs(limit = 50) {
@@ -698,8 +828,11 @@ export class CloneItCore {
     if (job.status === 'queued' || job.status === 'running') {
       return { job, skipped: true };
     }
-    const fresh = this.enqueueClone({ workspace: job.workspace, category: job.category, url: job.url, name: job.name });
-    return { job: fresh, retriedFrom: id };
+    // 原地重跑：同一条记录直接更新状态（failed → queued → running…），不再残留旧 failed 记录
+    const prev = job.status;
+    console.log(`[keepit] job ${job.id} re-queued in place (was ${prev})`);
+    this._requeue(job);
+    return { job, retried: true, retriedFrom: id };
   }
 }
 
@@ -718,7 +851,7 @@ export async function watchClipboardLoop(cfg, doCloneFn) {
         text = r.stdout;
       }
     } catch { continue; }
-    const m = text.match(/CLONEIT:\/\/clone\?(\S+)/);
+    const m = text.match(/KEEPIT:\/\/clone\?(\S+)/);
     if (!m || text === last) continue;
     last = text;
     const params = new URLSearchParams(m[1]);
@@ -727,8 +860,8 @@ export async function watchClipboardLoop(cfg, doCloneFn) {
       category: params.get('category') || '',
       url: params.get('url') || '',
     };
-    console.log('[cloneit] clipboard sentinel →', req.url, '→', req.category);
+    console.log('[keepit] clipboard sentinel →', req.url, '→', req.category);
     const res = await doCloneFn(req);
-    console.log('[cloneit] clipboard result:', JSON.stringify(res.body));
+    console.log('[keepit] clipboard result:', JSON.stringify(res.body));
   }
 }

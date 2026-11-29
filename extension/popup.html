@@ -7,13 +7,13 @@
 <body>
 <header class="app">
   <div class="logo">C</div>
-  <h1>CloneIt</h1>
+  <h1>KeepIt</h1>
   <div class="ws-picker"><select id="ws" title="目标仓库"></select></div>
 </header>
 
 <nav class="tabs">
   <button class="tab on" data-tab="clone">Clone</button>
-  <button class="tab" data-tab="collect">收藏</button>
+  <button class="tab" data-tab="collect">稍后读</button>
   <button class="tab" data-tab="website">克隆网站</button>
   <button class="tab" data-tab="history">历史 / 进度</button>
 </nav>
@@ -29,8 +29,18 @@
       <div class="repo-desc" id="repoDesc" style="display:none"></div>
     </div>
 
-    <label class="lbl">clone 到类别</label>
+    <div class="conc-bar" style="margin-bottom:2px">
+      <label class="lbl" style="margin:0">clone 到类别</label>
+      <button id="catEdit" class="cat-chip" style="margin-left:auto;padding:2px 7px;font-size:11px">编辑</button>
+    </div>
     <div class="cats" id="cats"><span class="pill gray">加载中…</span></div>
+    <div id="catEditor" style="display:none;margin-top:6px">
+      <input id="catNew" type="text" placeholder="新类别名，如 ai-news" />
+      <div class="actions" style="margin-top:6px">
+        <button class="primary" id="catAdd" style="padding:6px 14px">添加类别</button>
+        <span class="pill gray" style="align-self:center">类别与地址保存在服务端，卸载插件不丢失</span>
+      </div>
+    </div>
 
     <div id="subRow" style="display:none">
       <label class="lbl">子目录</label>
@@ -44,7 +54,7 @@
     <div class="status" id="status"></div>
   </section>
 
-  <!-- ===== 收藏 tab (collected.json · category=collection) ===== -->
+  <!-- ===== 稍后读 tab (collected.json · category=collection) ===== -->
   <section class="tab-panel" id="panel-collect" style="display:none">
     <div class="card">
       <div class="repo-line">
@@ -58,7 +68,7 @@
     <label class="lbl">备注 (可选)</label>
     <input id="colNote" type="text" placeholder="一句话备注" />
     <div class="actions">
-      <button class="primary" id="colGo">收藏</button>
+      <button class="primary" id="colGo">稍后读</button>
       <button class="ghost" id="colReload">刷新列表</button>
     </div>
     <div class="status" id="colStatus"></div>
@@ -110,6 +120,7 @@
 
 <footer>
   <span class="dot" id="dot"></span><span id="srv">检查服务…</span>
+  <a href="options.html#help" target="_blank">帮助</a>
   <a href="options.html" target="_blank">设置</a>
 </footer>
 

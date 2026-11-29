@@ -1,4 +1,4 @@
-/* CloneIt options page. */
+/* KeepIt options page. */
 'use strict';
 const $ = (id) => document.getElementById(id);
 
@@ -26,7 +26,7 @@ $('save').onclick = async () => {
 
 $('test').onclick = async () => {
   const base = $('serverUrl').value.trim().replace(/\/+$/, '');
-  const headers = $('token').value.trim() ? { 'X-CloneIt-Token': $('token').value.trim() } : {};
+  const headers = $('token').value.trim() ? { 'X-KeepIt-Token': $('token').value.trim() } : {};
   try {
     const r = await fetch(base + '/api/ping', { headers });
     const body = await r.json();
@@ -42,5 +42,25 @@ function msg(t, k) {
   el.textContent = t;
   el.className = k;
 }
+
+// 帮助卡片：一键复制启动命令
+document.querySelectorAll('.copy-btn[data-cmd]').forEach((btn) => {
+  btn.onclick = async () => {
+    const cmd = btn.dataset.cmd;
+    try {
+      await navigator.clipboard.writeText(cmd);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = cmd;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    btn.textContent = '✓ 已复制';
+    btn.classList.add('ok');
+    setTimeout(() => { btn.textContent = '复制'; btn.classList.remove('ok'); }, 1500);
+  };
+});
 
 load();

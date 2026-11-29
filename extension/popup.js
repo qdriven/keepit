@@ -1,14 +1,16 @@
-/* CloneIt popup — Tab 式 UI: Clone / 收藏 / 克隆网站 / 历史·进度. */
+/* KeepIt popup — Tab 式 UI: Clone / 稍后读 / 克隆网站 / 历史·进度. */
 'use strict';
 
 const $ = (id) => document.getElementById(id);
-const FIXED_CATS = ['skills', 'plugins', 'products', 'others'];
+const DEFAULT_TOPICS = ['skills', 'plugins', 'products', 'others'];
 const state = {
   repo: null,        // { owner, name, url }
   currentPage: null, // { url, title }
   siteUrlEdited: false,
   workspace: null,
   categories: [],
+  topics: [...DEFAULT_TOPICS], // 类别（服务端 settings.json 保存，插件卸载不丢失）
+  catEditMode: false,
   picked: null,
   pickedSub: null,
   serverUp: false,
@@ -29,7 +31,7 @@ function escapeHtml(s) {
 }
 
 function apiBase(s) { return s.serverUrl.replace(/\/+$/, ''); }
-function headers(s) { return s.token ? { 'X-CloneIt-Token': s.token } : {}; }
+function headers(s) { return s.token ? { 'X-KeepIt-Token': s.token } : {}; }
 
 async function fetchApi(pathname, opts = {}) {
   const s = await settings();
@@ -91,7 +93,7 @@ async function detectRepo() {
   return { owner, name, url: `https://github.com/${owner}/${name}` };
 }
 
-// ---------- current page info (for 收藏 & 克隆网站, any http/https page) ----------
+// ---------- current page info (for 稍后读 & 克隆网站, any http/https page) ----------
 async function detectPage() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab || !/^https?:\/\//.test(tab.url || '')) return null;
@@ -116,20 +118,95 @@ function subCatsFor(picked) {
 
 function renderCats() {
   const box = $('cats');
+  if (!state.serverUp) { box.innerHTML = '<span class="pill gray">服务离线 — 仍可选择类别,clone 将复制命令</span>'; return; }
   box.innerHTML = '';
-  for (const name of FIXED_CATS) {
+  for (const name of state.topics) {
     const b = document.createElement('button');
     b.className = 'cat-chip' + (state.picked === name ? ' on' : '');
-    b.textContent = name;
     b.title = `clone 到 references/${name}/`;
-    b.onclick = () => {
+    if (state.catEditMode) {
+      b.innerHTML = `${escapeHtml(name)} <span class="cat-x" data-x="${escapeHtml(name)}" title="删除类别">✕</span>`;
+    } else {
+      b.textContent = name;
+    }
+    b.onclick = (ev) => {
+      if (ev.target && ev.target.classList && ev.target.classList.contains('cat-x')) return;
       state.picked = name; state.pickedSub = null;
       renderCats(); renderSubs(); renderRepo();
     };
     box.appendChild(b);
   }
-  if (!state.serverUp) box.innerHTML = '<span class="pill gray">服务离线 — 仍可选择类别,clone 将复制命令</span>';
+  if (state.catEditMode) {
+    const add = document.createElement('button');
+    add.className = 'cat-chip';
+    add.textContent = '＋ 添加';
+    add.title = '添加新类别';
+    add.onclick = () => { $('catEditor').style.display = ''; $('catNew').focus(); };
+    box.appendChild(add);
+  }
+  box.querySelectorAll('.cat-x').forEach((x) => {
+    x.onclick = async (ev) => {
+      ev.stopPropagation();
+      const name = x.dataset.x;
+      const next = state.topics.filter((t) => t !== name);
+      if (!next.length) { setStatus('至少保留一个类别', 'err'); return; }
+      const r = await saveSettingsPatch({ topics: next });
+      if (r) {
+        state.topics = r.settings.topics;
+        if (state.picked === name) { state.picked = state.topics[0] || null; }
+        renderCats(); renderSubs(); renderRepo();
+        setStatus(`已删除类别 ${name}（服务端已保存）`, 'ok');
+      }
+    };
+  });
 }
+
+// ---------- 用户设置（server/settings.json，插件卸载不丢失）----------
+async function fetchSettings() {
+  try {
+    const s = await fetchApi('/api/settings');
+    if (Array.isArray(s.topics) && s.topics.length) state.topics = s.topics;
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+async function saveSettingsPatch(patch) {
+  try {
+    return await fetchApi('/api/settings', {
+      method: 'POST',
+      body: JSON.stringify(patch),
+      headers: { 'Content-Type': 'application/json' },
+    });
+  } catch (e) {
+    setStatus('保存设置失败: ' + e.message, 'err');
+    return null;
+  }
+}
+
+$('catEdit').onclick = () => {
+  state.catEditMode = !state.catEditMode;
+  $('catEdit').textContent = state.catEditMode ? '完成' : '编辑';
+  $('catEditor').style.display = state.catEditMode ? '' : 'none';
+  renderCats();
+};
+
+$('catAdd').onclick = async () => {
+  const v = $('catNew').value.trim();
+  if (!v) return;
+  if (!/^[\w][\w.-]{0,39}$/.test(v) || v.includes('..')) { setStatus('类别名只支持字母/数字/中划线/点（≤40 字符）', 'err'); return; }
+  if (state.topics.includes(v)) { setStatus('类别已存在', 'err'); return; }
+  const r = await saveSettingsPatch({ topics: [...state.topics, v] });
+  if (r) {
+    state.topics = r.settings.topics;
+    $('catNew').value = '';
+    state.picked = v; state.pickedSub = null;
+    renderCats(); renderSubs(); renderRepo();
+    setStatus(`已添加类别 ${v}（服务端已保存）`, 'ok');
+  }
+};
+$('catNew').onkeydown = (e) => { if (e.key === 'Enter') $('catAdd').onclick(); };
 
 function renderSubs() {
   const row = $('subRow'), sel = $('sub');
@@ -186,6 +263,7 @@ let WORKSPACES_CACHE = [];
 async function loadAll() {
   const ping = await pingServer();
   if (ping) {
+    const st = await fetchSettings();
     WORKSPACES_CACHE = ping.workspaces || [];
     const sel = $('ws');
     if (WORKSPACES_CACHE.length) {
@@ -195,8 +273,11 @@ async function loadAll() {
         o.value = w.id; o.textContent = w.name; o.title = w.dir;
         sel.appendChild(o);
       }
+      // 预选顺序: 本地记忆 > 服务端默认地址（settings.json，卸载不丢）> 第一个
       const remembered = (await chrome.storage.local.get('ws')).ws;
-      state.workspace = remembered && WORKSPACES_CACHE.some((w) => w.id === remembered) ? remembered : WORKSPACES_CACHE[0].id;
+      const serverDefault = st && st.defaultWorkspaceId;
+      const pick = [remembered, serverDefault].find((id) => id && WORKSPACES_CACHE.some((w) => w.id === id));
+      state.workspace = pick || WORKSPACES_CACHE[0].id;
       sel.value = state.workspace;
     } else {
       sel.innerHTML = '<option>—</option>';
@@ -205,6 +286,7 @@ async function loadAll() {
     sel.onchange = async () => {
       state.workspace = sel.value;
       await chrome.storage.local.set({ ws: sel.value });
+      saveSettingsPatch({ defaultWorkspaceId: sel.value }); // 服务端保留，插件卸载不丢失
       state.picked = null;
       await loadCatsAndTree();
     };
@@ -239,12 +321,12 @@ async function loadCatsAndTree() {
   renderRepo();
 }
 
-// ---------- current page auto-fill (收藏 & 克隆网站) ----------
+// ---------- current page auto-fill (稍后读 & 克隆网站) ----------
 async function renderPage() {
   const page = await detectPage();
   state.currentPage = page;
 
-  // 收藏 tab
+  // 稍后读 tab
   if (!page) {
     $('pageTitle').textContent = '无可用页面';
     $('pageUrl').style.display = 'none';
@@ -333,7 +415,7 @@ function bindRemoveButtons(box, onStatus) {
 }
 
 function renderCollectedLists() {
-  // 1) 收藏 tab 列表 (支持 全部 / collection / clone 过滤)
+  // 1) 稍后读 tab 列表 (支持 全部 / collection / clone 过滤)
   const colBox = $('colList');
   const filtered = state.collectFilter === 'all'
     ? state.collected
@@ -385,7 +467,7 @@ document.querySelectorAll('#colFilter button[data-cat]').forEach((btn) => {
 
 $('colGo').onclick = async () => {
   const page = await detectPage();
-  if (!page) { setColStatus('没有可收藏的页面', 'err'); return; }
+  if (!page) { setColStatus('没有可保存的页面', 'err'); return; }
   if (!state.serverUp) { setColStatus('服务离线 — 请先启动后台服务', 'err'); return; }
   const btn = $('colGo');
   btn.disabled = true;
@@ -402,7 +484,7 @@ $('colGo').onclick = async () => {
     $('colTitle').value = ''; $('colNote').value = '';
     await refreshCollectedStore();
   } catch (e) {
-    setColStatus('收藏失败: ' + e.message, 'err');
+    setColStatus('稍后读失败: ' + e.message, 'err');
   }
   btn.disabled = false;
 };
@@ -460,7 +542,8 @@ $('go').onclick = async () => {
   try {
     const body = JSON.stringify({ workspace: state.workspace, category, url: r.url, name: r.name });
     const res = await fetchApi('/api/clone', { method: 'POST', body, headers: { 'Content-Type': 'application/json' } });
-    setStatus(`已入队 (${res.job.id}) — ${res.job.path}`, 'ok');
+    if (res.duplicate) setStatus('该任务已在队列中 — 无需重复提交', 'ok');
+    else setStatus(`已入队 (${res.job.id}) — ${res.job.path}`, 'ok');
     if (state.jobsOpen) { renderJobs(); startJobsPolling(); }
   } catch (e) {
     setStatus('失败: ' + e.message, 'err');
@@ -498,7 +581,7 @@ async function renderJobs() {
     const jobs = data.jobs || [];
     $('concInfo').textContent = `并发 ${data.running}/${data.maxConcurrent}`;
     if (!jobs.length) { list.innerHTML = '<span class="pill gray">暂无记录</span>'; return; }
-    const ICON = { queued: '⏳', running: '🔄', retrying: '🔁', done: '✅', failed: '❌' };
+    const ICON = { queued: '⏳', running: '🔄', retrying: '🔁', interrupted: '⚡', cancelled: '🚫', done: '✅', failed: '❌' };
     const now = Date.now();
     list.innerHTML = jobs.map((j) => {
       const p = j.progress || {};
@@ -526,9 +609,10 @@ async function renderJobs() {
         <div class="jcmd">${escapeHtml(j.command)}</div>
         ${j.error ? `<div class="jerr">${escapeHtml(j.error)}</div>` : ''}
         ${j.status === 'failed' ? `<button class="retry" data-id="${escapeHtml(j.id)}">重跑</button>` : ''}
+        ${['queued', 'running', 'retrying'].includes(j.status) ? `<button class="retry" data-cancel="${escapeHtml(j.id)}">取消</button>` : ''}
       </div>`;
     }).join('');
-    list.querySelectorAll('.retry').forEach((b) => {
+    list.querySelectorAll('.retry[data-id]').forEach((b) => {
       b.onclick = async () => {
         b.disabled = true;
         try {
@@ -536,6 +620,16 @@ async function renderJobs() {
           setStatus('已重新入队 — 后台执行中', 'ok');
           setTimeout(renderJobs, 300);
         } catch (e) { setStatus('重跑失败: ' + e.message, 'err'); }
+      };
+    });
+    list.querySelectorAll('[data-cancel]').forEach((b) => {
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          await fetchApi('/api/cancel', { method: 'POST', body: JSON.stringify({ id: b.dataset.cancel }), headers: { 'Content-Type': 'application/json' } });
+          setStatus('已请求取消 — 排队任务直接移除，执行中的会终止 git 进程', 'ok');
+          setTimeout(renderJobs, 300);
+        } catch (e) { setStatus('取消失败: ' + e.message, 'err'); b.disabled = false; }
       };
     });
   } catch (e) {

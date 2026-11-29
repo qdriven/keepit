@@ -10,5 +10,6 @@
   "full": false,
   "noPull": false,
   "cloneTimeout": 0,
-  "watchClipboard": false
+  "watchClipboard": false,
+  "autoResume": true
 }

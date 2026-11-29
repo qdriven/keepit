@@ -1,4 +1,4 @@
-/* CloneIt HTTP companion service — zero-dependency Node ≥ 18.
+/* KeepIt HTTP companion service — zero-dependency Node ≥ 18.
  *
  * Endpoints (all GET unless noted, JSON):
  *   GET /api/ping                       → { ok, version, workspaces, maxConcurrent }
@@ -10,8 +10,15 @@
  *                                        202 on enqueue; git runs in background
  *   GET /api/jobs                      → { jobs, running, maxConcurrent } recent records
  *   POST /api/retry                    → body { id } re-queues a failed clone record
+ *   POST /api/cancel                   → body { id } cancel a queued (removed) or running
+ *                                        (git process killed) job; status becomes cancelled
  *
- * 收藏 (collect article addresses locally, crawling left empty):
+ * 用户设置 (server/settings.json，插件卸载也不丢失):
+ *   GET  /api/settings                 → { defaultWorkspaceId, topics, workspaces }
+ *   POST /api/settings                 → body { defaultWorkspaceId? / topics? / workspaceDir? }
+ *                                        立即写入 settings.json；workspaceDir 重启服务后生效
+ *
+ * 稍后读 (read later, collect article addresses locally, crawling left empty):
  *   GET  /api/collected                → { collected: [{ id, url, title, ... }] }
  *   POST /api/collect                  → body { url, title?, note?, source? }
  *                                        201 on record; crawling not implemented
@@ -24,8 +31,8 @@
  * Flags (see parseConfig in core.mjs):
  *   --workspace <dir>      repeatable; default = cwd
  *   --port <n>             default 7420
- *   --token <secret>       require X-CloneIt-Token header on every request
- *   --watch-clipboard      poll clipboard for "CLONEIT://clone?..." sentinel
+ *   --token <secret>       require X-KeepIt-Token header on every request
+ *   --watch-clipboard      poll clipboard for "KEEPIT://clone?..." sentinel
  *   --full                 disable --depth=1 shallow clone
  *   --no-pull              never auto-pull; refuse when dir exists
  *   --mirror URL           GitHub mirror prefix
@@ -38,13 +45,15 @@
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
+import readline from 'node:readline/promises';
 
 import {
   parseConfig, VERSION, DEFAULT_PORT, ORIGIN_ALLOW, TOKEN_HEADER,
-  wsById, referencesRoot,
+  wsById, referencesRoot, expandHome,
   listCategories, listCategoryRepos, parseRegistry,
   addCollected, listCollected, removeCollected, doCloneWebsite, isHttpUrl,
-  CloneItCore,
+  loadSettings, saveSettings, settingsTopics, validTopicName,
+  KeepItCore,
 } from './core.mjs';
 
 const argv = process.argv.slice(2);
@@ -52,10 +61,70 @@ let cfg;
 try {
   cfg = parseConfig(argv);
 } catch (e) {
-  console.error('[cloneit] config error:', e.message);
+  console.error('[keepit] config error:', e.message);
   process.exit(1);
 }
-const core = new CloneItCore(cfg);
+
+// ---------- 用户设置（server/settings.json，插件卸载也不丢失）----------
+// 默认收集地址优先级: CLI/env/配置文件显式指定 > settings.json 的 workspaceDir > 默认（cwd 等）
+const persistedSettings = loadSettings();
+if (!cfg.workspaceExplicit && typeof persistedSettings.workspaceDir === 'string' && persistedSettings.workspaceDir.trim()) {
+  const dir = path.resolve(expandHome(persistedSettings.workspaceDir.trim()));
+  if (fs.existsSync(dir)) {
+    cfg.workspaces = [{ id: 'ws0', name: path.basename(dir) || 'ws0', dir }];
+  } else {
+    console.error(`[keepit] settings.json 里的 workspaceDir 不存在，忽略: ${dir}`);
+  }
+}
+
+// 首次启动时向用户确认默认收集地址与类别；交互终端逐项询问，后台启动则写入默认值
+async function firstRunSettingsConfirm() {
+  let s = loadSettings();
+  if (s.confirmed) return s;
+  const defTopics = settingsTopics(s);
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    s = saveSettings({ confirmed: true, defaultWorkspaceId: s.defaultWorkspaceId || cfg.workspaces[0].id, topics: defTopics });
+    console.log('[keepit] 首次启动（后台模式）: 默认设置已写入 server/settings.json，可随时在插件里修改');
+    return s;
+  }
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    console.log('\n[keepit] ── 首次启动 · 请确认默认收集设置（直接回车 = 接受默认）──');
+    const wsIn = (await rl.question(`[keepit]   默认收集目录 [${cfg.workspaces[0].dir}]: `)).trim();
+    const tpIn = (await rl.question(`[keepit]   类别 topics，逗号分隔 [${defTopics.join(',')}]: `)).trim();
+    let wsId = cfg.workspaces[0].id;
+    if (wsIn) {
+      const dir = path.resolve(expandHome(wsIn));
+      try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+      if (fs.existsSync(dir)) {
+        cfg.workspaces = [{ id: 'ws0', name: path.basename(dir) || 'ws0', dir }];
+        wsId = 'ws0';
+        console.log(`[keepit]   ✓ 收集目录: ${dir}`);
+      } else {
+        console.log(`[keepit]   ✗ 目录创建失败，继续用默认: ${cfg.workspaces[0].dir}`);
+      }
+    }
+    let topics = defTopics;
+    if (tpIn) {
+      const arr = [...new Set(tpIn.split(/[,，\s]+/).map((t) => t.trim()).filter(Boolean))];
+      if (arr.length && arr.every(validTopicName)) topics = arr;
+      else console.log('[keepit]   ✗ topics 格式无效（字母/数字/中划线/点），继续用默认');
+    }
+    s = saveSettings({ confirmed: true, defaultWorkspaceId: wsId, topics });
+    console.log(`[keepit]   ✓ 已保存 server/settings.json（topics: ${topics.join(', ')}）`);
+    console.log('[keepit]   之后可在插件里随时修改，改动保存在服务端（插件卸载不丢失）\n');
+    return s;
+  } catch {
+    // 输入中断（如 stdin 提前关闭）：回落到默认设置，服务照常启动
+    console.log('\n[keepit] 交互确认中断，使用默认设置启动');
+    return saveSettings({ confirmed: true, defaultWorkspaceId: cfg.workspaces[0].id, topics: defTopics });
+  } finally {
+    rl.close();
+  }
+}
+
+await firstRunSettingsConfirm();
+const core = new KeepItCore(cfg);
 
 // ---------- helpers ----------
 function send(res, code, obj) {
@@ -101,7 +170,7 @@ async function watchClipboardLoop() {
         text = r.stdout;
       }
     } catch { continue; }
-    const m = text.match(/CLONEIT:\/\/clone\?(\S+)/);
+    const m = text.match(/KEEPIT:\/\/clone\?(\S+)/);
     if (!m || text === last) continue;
     last = text;
     const params = new URLSearchParams(m[1]);
@@ -110,9 +179,9 @@ async function watchClipboardLoop() {
       category: params.get('category') || '',
       url: params.get('url') || '',
     };
-    console.log('[cloneit] clipboard sentinel →', req.url, '→', req.category);
+    console.log('[keepit] clipboard sentinel →', req.url, '→', req.category);
     const job = core.enqueueClone(req);
-    console.log('[cloneit] clipboard enqueued:', job.id);
+    console.log('[keepit] clipboard enqueued:', job.id);
   }
 }
 
@@ -171,6 +240,7 @@ const server = http.createServer(async (req, res) => {
       }
       const job = core.enqueueClone(body);
       if (job.error) return fail(res, 400, job.error);
+      if (job.duplicate) return ok(res, { duplicate: true, job: { id: job.job.id, status: job.job.status, path: job.job.path } });
       return send(res, 202, { ok: true, queued: true, job: { id: job.id, status: job.status, path: job.path } });
     }
     if (u.pathname === '/api/jobs') {
@@ -189,7 +259,55 @@ const server = http.createServer(async (req, res) => {
       if (r.skipped) return ok(res, { job: { id: r.job.id, status: r.job.status }, skipped: true });
       return send(res, 202, { ok: true, queued: true, job: { id: r.job.id, status: r.job.status, retriedFrom: body.id } });
     }
-    // ---------- 收藏 & 克隆网站记录 (统一存入 collected.json, category: collection | clone) ----------
+    if (u.pathname === '/api/cancel' && req.method === 'POST') {
+      let body;
+      try { body = JSON.parse(await readBody(req)); } catch { return fail(res, 400, 'bad json'); }
+      const r = core.cancelJob(body.id);
+      if (r.error) return fail(res, 404, r.error);
+      if (r.skipped) return ok(res, { job: { id: r.job.id, status: r.job.status }, skipped: true });
+      return ok(res, { job: { id: r.job.id, status: r.job.status }, cancelled: !r.cancelling, cancelling: Boolean(r.cancelling) });
+    }
+    // ---------- 用户设置（server/settings.json，插件卸载不丢失）----------
+    if (u.pathname === '/api/settings' && req.method === 'GET') {
+      const s = loadSettings();
+      return ok(res, {
+        defaultWorkspaceId: s.defaultWorkspaceId || cfg.workspaces[0].id,
+        topics: settingsTopics(s),
+        workspaces: cfg.workspaces.map((w) => ({ id: w.id, name: w.name, dir: w.dir })),
+      });
+    }
+    if (u.pathname === '/api/settings' && req.method === 'POST') {
+      let body;
+      try { body = JSON.parse(await readBody(req)); } catch { return fail(res, 400, 'bad json'); }
+      const patch = {};
+      let restartHint = false;
+      if (body.defaultWorkspaceId != null) {
+        if (!cfg.workspaces.some((w) => w.id === body.defaultWorkspaceId)) return fail(res, 400, 'unknown workspace: ' + body.defaultWorkspaceId);
+        patch.defaultWorkspaceId = body.defaultWorkspaceId;
+      }
+      if (body.topics != null) {
+        if (!Array.isArray(body.topics)) return fail(res, 400, 'topics must be an array of strings');
+        const arr = [...new Set(body.topics.map((t) => String(t).trim()).filter(Boolean))];
+        if (!arr.length || !arr.every(validTopicName)) return fail(res, 400, 'invalid topic name (letters/digits/dash/dot, no spaces, ≤40 chars)');
+        patch.topics = arr;
+      }
+      if (body.workspaceDir != null) {
+        const dir = path.resolve(expandHome(String(body.workspaceDir).trim()));
+        if (!dir || dir === path.parse(dir).root) return fail(res, 400, 'invalid workspaceDir');
+        patch.workspaceDir = dir;
+        restartHint = true;
+      }
+      if (!Object.keys(patch).length) return fail(res, 400, 'nothing to update (defaultWorkspaceId / topics / workspaceDir)');
+      const next = saveSettings(patch);
+      if (patch.topics != null) console.log(`[keepit] settings: topics → [${patch.topics.join(', ')}]`);
+      if (patch.defaultWorkspaceId != null) console.log(`[keepit] settings: defaultWorkspaceId → ${patch.defaultWorkspaceId}`);
+      if (patch.workspaceDir != null) console.log(`[keepit] settings: workspaceDir → ${patch.workspaceDir} (重启后生效: scripts/service.sh restart)`);
+      return ok(res, {
+        settings: next,
+        ...(restartHint ? { restartHint: 'workspaceDir 已保存，重启服务后生效: scripts/service.sh restart' } : {}),
+      });
+    }
+    // ---------- 稍后读 & 克隆网站记录 (统一存入 collected.json, category: collection | clone) ----------
     if (u.pathname === '/api/collected') {
       const cat = q.get('category') || q.get('type') || null;
       return ok(res, { collected: listCollected(cfg, cat) });
@@ -223,19 +341,20 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.on('error', (e) => {
-  console.error('[cloneit] server error:', e.message);
+  console.error('[keepit] server error:', e.message);
   process.exit(1);
 });
 
 server.listen(cfg.port, '127.0.0.1', () => {
-  console.log(`[cloneit] v${VERSION} listening on http://127.0.0.1:${cfg.port}`);
-  if (cfg.loadedConfigFile) console.log(`[cloneit]   config: ${cfg.loadedConfigFile}`);
-  for (const w of cfg.workspaces) console.log(`[cloneit]   workspace ${w.id}: ${w.dir}`);
-  if (cfg.token) console.log('[cloneit]   token auth enabled');
-  if (cfg.watchClipboard) console.log('[cloneit]   clipboard sentinel watching (CLONEIT://clone?...)');
-  if (cfg.mirror) console.log('[cloneit]   mirror: ' + cfg.mirror);
-  if (cfg.proxy) console.log('[cloneit]   proxy: ' + cfg.proxy);
-  console.log(`[cloneit]   max concurrent clones: ${cfg.maxConcurrent}, git shallow: ${cfg.full ? 'full' : '--depth=1'}, retries: ${cfg.retry}`);
+  console.log(`[keepit] v${VERSION} listening on http://127.0.0.1:${cfg.port}`);
+  if (cfg.loadedConfigFile) console.log(`[keepit]   config: ${cfg.loadedConfigFile}`);
+  for (const w of cfg.workspaces) console.log(`[keepit]   workspace ${w.id}: ${w.dir}`);
+  console.log(`[keepit]   默认设置 server/settings.json → 默认地址 ${loadSettings().defaultWorkspaceId || cfg.workspaces[0].id} · topics [${settingsTopics().join(', ')}]（插件里可随时修改）`);
+  if (cfg.token) console.log('[keepit]   token auth enabled');
+  if (cfg.watchClipboard) console.log('[keepit]   clipboard sentinel watching (KEEPIT://clone?...)');
+  if (cfg.mirror) console.log('[keepit]   mirror: ' + cfg.mirror);
+  if (cfg.proxy) console.log('[keepit]   proxy: ' + cfg.proxy);
+  console.log(`[keepit]   max concurrent clones: ${cfg.maxConcurrent}, git shallow: ${cfg.full ? 'full' : '--depth=1'}, retries: ${cfg.retry}`);
 });
 
-if (cfg.watchClipboard) watchClipboardLoop().catch((e) => console.error('[cloneit] clipboard watcher crashed:', e));
+if (cfg.watchClipboard) watchClipboardLoop().catch((e) => console.error('[keepit] clipboard watcher crashed:', e));

@@ -2,7 +2,7 @@
 <html lang="zh">
 <head>
 <meta charset="utf-8" />
-<title>CloneIt 设置</title>
+<title>KeepIt 设置</title>
 <style>
   :root {
     --bg: #f4faf6; --surface: #fff; --ink: #12271b; --ink-2: #4a5d51;
@@ -47,8 +47,16 @@
   code { font: 12px ui-monospace, Consolas, monospace; background: var(--accent-soft); border-radius: 5px; padding: 1px 6px; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th { text-align: left; color: var(--ink-3); font-size: 11px; text-transform: uppercase; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-  td { padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
   td.mono { font: 12px ui-monospace, Consolas, monospace; }
+  .help-cmds td:nth-child(1) { white-space: nowrap; }
+  .help-cmds td:nth-child(2) { color: var(--ink-2); font-size: 12px; }
+  .copy-btn {
+    font: 600 11px inherit; border-radius: 6px; padding: 3px 10px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink-2);
+  }
+  .copy-btn:hover { border-color: var(--accent); color: var(--accent-ink); }
+  .copy-btn.ok { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
   kbd {
     font: 11px ui-monospace; background: var(--bg); border: 1px solid var(--line);
     border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px;
@@ -58,24 +66,40 @@
 <body>
 <header>
   <div class="logo">R</div>
-  <h1>CloneIt 设置</h1>
+  <h1>KeepIt 设置</h1>
 </header>
 
 <div class="card">
   <h2>伴侣服务</h2>
   <label for="serverUrl">服务地址</label>
   <input id="serverUrl" placeholder="http://127.0.0.1:7420" />
-  <div class="hint">默认 <code>http://127.0.0.1:7420</code>。启动方式见 clone-it/README.md。</div>
+  <div class="hint">默认 <code>http://127.0.0.1:7420</code>。启动命令见下方「帮助 · 启动后台服务」。</div>
 
   <label for="token">访问令牌(可选)</label>
   <input id="token" placeholder="服务以 --token 启动时填写" />
+</div>
+
+<div class="card" id="help">
+  <h2>帮助 · 启动后台服务</h2>
+  <div class="hint" style="margin:0 0 10px">插件需要本地后台服务才有完整功能（一键 clone、稍后读）。在终端 <code>cd</code> 到 KeepIt 仓库目录后执行下面的命令（需要 Node ≥ 18、git、curl；点右侧按钮可直接复制）。</div>
+  <table class="help-cmds">
+    <tr><td class="mono" data-cmd="bash scripts/install.sh">bash scripts/install.sh</td><td>一键安装（体检依赖 → 启动服务 → 引导装插件，首次会询问默认收集目录与类别）</td><td><button class="copy-btn" data-cmd="bash scripts/install.sh">复制</button></td></tr>
+    <tr><td class="mono" data-cmd="bash scripts/service.sh start">bash scripts/service.sh start</td><td>启动后台服务（nohup 守护）</td><td><button class="copy-btn" data-cmd="bash scripts/service.sh start">复制</button></td></tr>
+    <tr><td class="mono" data-cmd="bash scripts/service.sh status">bash scripts/service.sh status</td><td>查看运行状态（未运行时退出码为 1）</td><td><button class="copy-btn" data-cmd="bash scripts/service.sh status">复制</button></td></tr>
+    <tr><td class="mono" data-cmd="bash scripts/service.sh logs">bash scripts/service.sh logs</td><td>查看日志（Ctrl+C 退出）</td><td><button class="copy-btn" data-cmd="bash scripts/service.sh logs">复制</button></td></tr>
+    <tr><td class="mono" data-cmd="bash scripts/service.sh restart">bash scripts/service.sh restart</td><td>重启服务（改配置后生效）</td><td><button class="copy-btn" data-cmd="bash scripts/service.sh restart">复制</button></td></tr>
+    <tr><td class="mono" data-cmd="bash scripts/service.sh stop">bash scripts/service.sh stop</td><td>停止服务</td><td><button class="copy-btn" data-cmd="bash scripts/service.sh stop">复制</button></td></tr>
+    <tr><td class="mono" data-cmd="bash scripts/service.sh enable">bash scripts/service.sh enable</td><td>注册开机自启 + 崩溃自动拉起（macOS launchd）</td><td><button class="copy-btn" data-cmd="bash scripts/service.sh enable">复制</button></td></tr>
+    <tr><td class="mono" data-cmd="bash scripts/service.sh disable">bash scripts/service.sh disable</td><td>取消开机自启</td><td><button class="copy-btn" data-cmd="bash scripts/service.sh disable">复制</button></td></tr>
+  </table>
+  <div class="hint" style="margin-top:8px">Windows 用 <code>node server/keepit-server.mjs</code> 直接启动；收集目录、类别等更多配置见 README「后台服务与配置」。</div>
 </div>
 
 <div class="card">
   <h2>快捷键</h2>
   <table>
     <tr><th>动作</th><th>默认</th></tr>
-    <tr><td>打开 CloneIt 弹窗</td><td><kbd>Alt+R</kbd> — 可在 <code>chrome://extensions/shortcuts</code> 修改</td></tr>
+    <tr><td>打开 KeepIt 弹窗</td><td><kbd>Alt+R</kbd> — 可在 <code>chrome://extensions/shortcuts</code> 修改</td></tr>
   </table>
 </div>
 

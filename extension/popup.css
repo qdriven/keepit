@@ -221,3 +221,13 @@ footer {
 .dot.on { background: var(--accent); box-shadow: 0 0 4px var(--accent); }
 footer a { color: var(--ink-3); margin-left: auto; text-decoration: none; }
 footer a:hover { color: var(--accent-ink); }
+
+/* 类别编辑模式：chip 内删除按钮 */
+.cat-x {
+  color: inherit;
+  opacity: .55;
+  margin-left: 3px;
+  font-size: 10px;
+  cursor: pointer;
+}
+.cat-x:hover { opacity: 1; color: #dc2626; }

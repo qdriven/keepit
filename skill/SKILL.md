@@ -16,7 +16,7 @@ scripts/install.sh --config my.json --browser edge  # 指定配置文件与浏�
 scripts/install.sh -- --mirror https://ghfast.top --proxy http://127.0.0.1:7890
 ```
 
-插件装载必须由用户手动完成（浏览器不允许脚本静默安装）。脚本会打开 `chrome://extensions`、在 Finder 中选中 `extension/`、把路径复制到剪贴板。需要告诉用户：打开「开发者模式」，把文件夹拖进扩展页或点「加载已解压的扩展程序」，再到插件 options 点「测试连接」。
+插件装载必须由用户手动完成（浏览器不允许脚本静默安装）。脚本会打开 `chrome://extensions`、在 Finder 中选中 `extension/`、把路径复制到剪贴板。需要告诉用户：打开「开发者模式」，把文件夹拖进扩展页或点「加载已解压的扩展程序」，再到插件 options 点「测试连接」。首次安装还会询问默认收集目录与 topics 类别（直接回车接受默认），设置保存在 `server/settings.json`——之后用户可在插件 Clone tab 里增删类别、切换默认地址，改动保存在服务端（插件卸载不丢失）；改了收集目录需 `scripts/service.sh restart` 生效。
 
 ## 后台服务与配置
 

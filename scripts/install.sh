@@ -28,7 +28,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-echo "==> 1/3 检查依赖"
+echo "==> 1/4 检查依赖"
 command -v node >/dev/null || { echo "缺少 Node.js (>= 18)" >&2; exit 1; }
 major="$(node -p 'process.versions.node.split(".")[0]')"
 [[ "$major" -ge 18 ]] || { echo "Node.js 版本过低: $(node -v), 需要 >= 18" >&2; exit 1; }
@@ -59,14 +59,35 @@ while IFS= read -r line; do
   idx=$((idx + 1))
 done <<<"$resolved"
 
-echo "==> 2/3 启动后台服务"
+echo "==> 2/4 首次安装 · 确认默认收集设置（直接回车 = 接受默认，之后可在插件里随时修改）"
+SETTINGS_FILE="$REPO/server/settings.json"
+if [[ -f "$SETTINGS_FILE" ]]; then
+  echo "    已有设置 server/settings.json，跳过（如需重置请删除该文件）"
+else
+  read -r -p "    默认收集目录（回车 = 自动选择，如 ~/innate）: " set_ws
+  read -r -p "    类别 topics，逗号分隔（回车 = skills,plugins,products,others）: " set_tp
+  CLONEIT_SETTINGS_OUT="$SETTINGS_FILE" node --input-type=module -e '
+    import fs from "node:fs";
+    const [, file, wsIn, tpIn] = process.argv;
+    const patch = { confirmed: true };
+    if (wsIn && wsIn.trim()) patch.workspaceDir = wsIn.trim();
+    if (tpIn && tpIn.trim()) {
+      const arr = [...new Set(tpIn.split(/[,，\s]+/).map((t) => t.trim()).filter(Boolean))];
+      if (arr.length) patch.topics = arr;
+    }
+    fs.writeFileSync(file, JSON.stringify(patch, null, 2) + "\n");
+  ' "$SETTINGS_FILE" "$set_ws" "$set_tp"
+  echo "    ✓ 已写入 $SETTINGS_FILE"
+fi
+
+echo "==> 3/4 启动后台服务"
 if [[ $autostart -eq 1 ]]; then
   "$REPO/scripts/service.sh" enable ${cfg_args[@]+"${cfg_args[@]}"} ${server_args[@]+"${server_args[@]}"}
 else
   "$REPO/scripts/service.sh" start ${cfg_args[@]+"${cfg_args[@]}"} ${server_args[@]+"${server_args[@]}"}
 fi
 
-echo "==> 3/3 安装浏览器插件"
+echo "==> 4/4 安装浏览器插件"
 if [[ -z "$browser" ]]; then
   if [[ -d "/Applications/Google Chrome.app" ]]; then browser=chrome
   elif [[ -d "/Applications/Microsoft Edge.app" ]]; then browser=edge

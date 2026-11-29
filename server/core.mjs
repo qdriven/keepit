@@ -30,9 +30,39 @@ export const ORIGIN_ALLOW = new Set([
 // Request token header used when --token is set.
 export const TOKEN_HEADER = 'x-keepit-token';
 
+// ---------- user settings (server/settings.json, survives extension uninstall) ----------
+export const DEFAULT_TOPICS = ['skills', 'plugins', 'products', 'others'];
+export const SETTINGS_FILE = path.join(__dirname, 'settings.json');
+
+export function loadSettings() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveSettings(patch) {
+  const next = { ...loadSettings(), ...patch };
+  try { fs.writeFileSync(SETTINGS_FILE, JSON.stringify(next, null, 2) + '\n'); } catch {}
+  return next;
+}
+
+// topic names become directory names under references/<topic>/
+export function validTopicName(t) {
+  return typeof t === 'string' && /^[\w][\w.-]{0,39}$/.test(t) && !t.includes('..');
+}
+
+export function settingsTopics(s = loadSettings()) {
+  return Array.isArray(s.topics) && s.topics.length && s.topics.every(validTopicName)
+    ? s.topics
+    : [...DEFAULT_TOPICS];
+}
+
 const BOOL_FLAGS = new Set(['--watch-clipboard', '--no-pull', '--full']);
 
-function expandHome(p) {
+export function expandHome(p) {
   if (typeof p !== 'string') return p;
   if (p === '~') return os.homedir();
   if (p.startsWith('~/') || p.startsWith('~\\')) return path.join(os.homedir(), p.slice(2));

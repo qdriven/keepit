@@ -18,6 +18,7 @@
 - **CLI**（`server/keepit-cli.mjs`）：`clone / list / jobs / retry / collect / collected / clone-website / server`，与服务共用 `server/core.mjs`，历史同写 `server/jobs.json`。适合 agent 直接调用。
 - **安装与服务管理**：`scripts/install.sh` 一键安装（依赖检查 → 后台启动 → 引导装插件）；`scripts/service.sh start/stop/status/logs/restart/enable/disable`，macOS 支持 launchd 开机自启 + 崩溃拉起（`com.innate.keepit.plist`）。
 - **安全**：只监听 `127.0.0.1`；带 Origin 的请求只放行浏览器扩展；clone 目标限制在 workspace 的 `references/` 内（含路径穿越防护）。
+- **用户设置（server/settings.json，插件卸载不丢失）**：首启交互确认默认收集地址与 topics 类别；插件 Clone tab 可增删类别、切换默认地址，改动 POST 回 `/api/settings` 持久化；`workspaceDir` 变更需重启服务，其余即时生效。
 
 ### 稍后读 / 克隆网站（记录功能可用，处理逻辑待实现）
 

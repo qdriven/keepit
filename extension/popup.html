@@ -29,8 +29,18 @@
       <div class="repo-desc" id="repoDesc" style="display:none"></div>
     </div>
 
-    <label class="lbl">clone 到类别</label>
+    <div class="conc-bar" style="margin-bottom:2px">
+      <label class="lbl" style="margin:0">clone 到类别</label>
+      <button id="catEdit" class="cat-chip" style="margin-left:auto;padding:2px 7px;font-size:11px">编辑</button>
+    </div>
     <div class="cats" id="cats"><span class="pill gray">加载中…</span></div>
+    <div id="catEditor" style="display:none;margin-top:6px">
+      <input id="catNew" type="text" placeholder="新类别名，如 ai-news" />
+      <div class="actions" style="margin-top:6px">
+        <button class="primary" id="catAdd" style="padding:6px 14px">添加类别</button>
+        <span class="pill gray" style="align-self:center">类别与地址保存在服务端，卸载插件不丢失</span>
+      </div>
+    </div>
 
     <div id="subRow" style="display:none">
       <label class="lbl">子目录</label>

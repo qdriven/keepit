@@ -2,13 +2,15 @@
 'use strict';
 
 const $ = (id) => document.getElementById(id);
-const FIXED_CATS = ['skills', 'plugins', 'products', 'others'];
+const DEFAULT_TOPICS = ['skills', 'plugins', 'products', 'others'];
 const state = {
   repo: null,        // { owner, name, url }
   currentPage: null, // { url, title }
   siteUrlEdited: false,
   workspace: null,
   categories: [],
+  topics: [...DEFAULT_TOPICS], // 类别（服务端 settings.json 保存，插件卸载不丢失）
+  catEditMode: false,
   picked: null,
   pickedSub: null,
   serverUp: false,
@@ -116,20 +118,95 @@ function subCatsFor(picked) {
 
 function renderCats() {
   const box = $('cats');
+  if (!state.serverUp) { box.innerHTML = '<span class="pill gray">服务离线 — 仍可选择类别,clone 将复制命令</span>'; return; }
   box.innerHTML = '';
-  for (const name of FIXED_CATS) {
+  for (const name of state.topics) {
     const b = document.createElement('button');
     b.className = 'cat-chip' + (state.picked === name ? ' on' : '');
-    b.textContent = name;
     b.title = `clone 到 references/${name}/`;
-    b.onclick = () => {
+    if (state.catEditMode) {
+      b.innerHTML = `${escapeHtml(name)} <span class="cat-x" data-x="${escapeHtml(name)}" title="删除类别">✕</span>`;
+    } else {
+      b.textContent = name;
+    }
+    b.onclick = (ev) => {
+      if (ev.target && ev.target.classList && ev.target.classList.contains('cat-x')) return;
       state.picked = name; state.pickedSub = null;
       renderCats(); renderSubs(); renderRepo();
     };
     box.appendChild(b);
   }
-  if (!state.serverUp) box.innerHTML = '<span class="pill gray">服务离线 — 仍可选择类别,clone 将复制命令</span>';
+  if (state.catEditMode) {
+    const add = document.createElement('button');
+    add.className = 'cat-chip';
+    add.textContent = '＋ 添加';
+    add.title = '添加新类别';
+    add.onclick = () => { $('catEditor').style.display = ''; $('catNew').focus(); };
+    box.appendChild(add);
+  }
+  box.querySelectorAll('.cat-x').forEach((x) => {
+    x.onclick = async (ev) => {
+      ev.stopPropagation();
+      const name = x.dataset.x;
+      const next = state.topics.filter((t) => t !== name);
+      if (!next.length) { setStatus('至少保留一个类别', 'err'); return; }
+      const r = await saveSettingsPatch({ topics: next });
+      if (r) {
+        state.topics = r.settings.topics;
+        if (state.picked === name) { state.picked = state.topics[0] || null; }
+        renderCats(); renderSubs(); renderRepo();
+        setStatus(`已删除类别 ${name}（服务端已保存）`, 'ok');
+      }
+    };
+  });
 }
+
+// ---------- 用户设置（server/settings.json，插件卸载不丢失）----------
+async function fetchSettings() {
+  try {
+    const s = await fetchApi('/api/settings');
+    if (Array.isArray(s.topics) && s.topics.length) state.topics = s.topics;
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+async function saveSettingsPatch(patch) {
+  try {
+    return await fetchApi('/api/settings', {
+      method: 'POST',
+      body: JSON.stringify(patch),
+      headers: { 'Content-Type': 'application/json' },
+    });
+  } catch (e) {
+    setStatus('保存设置失败: ' + e.message, 'err');
+    return null;
+  }
+}
+
+$('catEdit').onclick = () => {
+  state.catEditMode = !state.catEditMode;
+  $('catEdit').textContent = state.catEditMode ? '完成' : '编辑';
+  $('catEditor').style.display = state.catEditMode ? '' : 'none';
+  renderCats();
+};
+
+$('catAdd').onclick = async () => {
+  const v = $('catNew').value.trim();
+  if (!v) return;
+  if (!/^[\w][\w.-]{0,39}$/.test(v) || v.includes('..')) { setStatus('类别名只支持字母/数字/中划线/点（≤40 字符）', 'err'); return; }
+  if (state.topics.includes(v)) { setStatus('类别已存在', 'err'); return; }
+  const r = await saveSettingsPatch({ topics: [...state.topics, v] });
+  if (r) {
+    state.topics = r.settings.topics;
+    $('catNew').value = '';
+    state.picked = v; state.pickedSub = null;
+    renderCats(); renderSubs(); renderRepo();
+    setStatus(`已添加类别 ${v}（服务端已保存）`, 'ok');
+  }
+};
+$('catNew').onkeydown = (e) => { if (e.key === 'Enter') $('catAdd').onclick(); };
 
 function renderSubs() {
   const row = $('subRow'), sel = $('sub');
@@ -186,6 +263,7 @@ let WORKSPACES_CACHE = [];
 async function loadAll() {
   const ping = await pingServer();
   if (ping) {
+    const st = await fetchSettings();
     WORKSPACES_CACHE = ping.workspaces || [];
     const sel = $('ws');
     if (WORKSPACES_CACHE.length) {
@@ -195,8 +273,11 @@ async function loadAll() {
         o.value = w.id; o.textContent = w.name; o.title = w.dir;
         sel.appendChild(o);
       }
+      // 预选顺序: 本地记忆 > 服务端默认地址（settings.json，卸载不丢）> 第一个
       const remembered = (await chrome.storage.local.get('ws')).ws;
-      state.workspace = remembered && WORKSPACES_CACHE.some((w) => w.id === remembered) ? remembered : WORKSPACES_CACHE[0].id;
+      const serverDefault = st && st.defaultWorkspaceId;
+      const pick = [remembered, serverDefault].find((id) => id && WORKSPACES_CACHE.some((w) => w.id === id));
+      state.workspace = pick || WORKSPACES_CACHE[0].id;
       sel.value = state.workspace;
     } else {
       sel.innerHTML = '<option>—</option>';
@@ -205,6 +286,7 @@ async function loadAll() {
     sel.onchange = async () => {
       state.workspace = sel.value;
       await chrome.storage.local.set({ ws: sel.value });
+      saveSettingsPatch({ defaultWorkspaceId: sel.value }); // 服务端保留，插件卸载不丢失
       state.picked = null;
       await loadCatsAndTree();
     };

@@ -1,5 +1,6 @@
 server/jobs.json
 server/collected.json
+server/settings.json
 keepit.config.json
 .run/
 

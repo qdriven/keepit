@@ -45,7 +45,8 @@
 
 ## 已完成
 
-- [x] 改名 KeepIt / keepit / keepit → KeepIt / keep-it / keepit（扩展、服务、CLI、脚本、配置、环境变量、launchd label、剪贴板哨兵、token 头）。
+- [x] 默认收集地址与 topics 类别：首启交互确认 + `server/settings.json` 持久化 + 插件内编辑（类别 chips 增删、默认地址切换），插件卸载后设置保留在服务端。
+- [x] 改名 CloneIt → KeepIt（扩展、服务、CLI、脚本、配置、环境变量、launchd label、剪贴板哨兵、token 头）。
 - [x] GitHub 远端仓库改名 `qdriven/repo-cloner` → `qdriven/keepit`。
 - [x] 「收藏（collection）」文案改为「稍后读（read later）」，数据字段保持 `category: "collection"` 兼容旧记录。
 - [x] 视频产物（`docs/**/build/`）加入 `.gitignore`，只保留本地、不入 GitHub。

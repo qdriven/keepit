@@ -41,6 +41,20 @@ scripts/service.sh disable
 所有配置同时支持 **配置文件**、**环境变量**、**命令行参数**，优先级：`命令行参数 > 环境变量 > 配置文件 > 默认值`。
 默认读取项目根目录的 `keepit.config.json`（不存在则跳过，可从 `keepit.config.example.json` 复制；也可用 `--config FILE` 或 `KEEPIT_CONFIG` 指定路径）。
 
+### 默认收集地址与类别（用户设置）
+
+`install.sh` 首次安装（或服务在终端手动首启）时会**向你确认两件事**，直接回车接受默认：
+
+1. **默认收集地址**（workspace 目录）——服务端保存为 `workspaceDir`，优先级高于自动探测、低于显式配置；
+2. **类别 topics**（逗号分隔，默认 `skills,plugins,products,others`）——插件 Clone tab 的类别 chips。
+
+设置持久化在 `server/settings.json`（不入库），**插件卸载/重装都不会丢失**，之后可随时修改：
+
+- **插件里改**：Clone tab 左上角「编辑」进入类别编辑模式（增删类别、添加新类别）；顶部 workspace 下拉切换默认地址——改动立即 POST 回服务端保存。`workspaceDir` 改动需 `scripts/service.sh restart` 生效，其余即时生效。
+- **服务端接口**：`GET/POST /api/settings`（字段 `defaultWorkspaceId` / `topics` / `workspaceDir`）。
+- **文件里改**：直接编辑 `server/settings.json` 后重启服务。
+- 首启若为后台模式（nohup/launchd）无法交互，服务会先写入默认设置并在日志里提示。
+
 | 配置文件字段 | 环境变量 | 命令行参数 | 说明 | 默认 |
 |---|---|---|---|---|
 | `workspace` / `workspaces` | `KEEPIT_WORKSPACE` | `--workspace D` | clone 目标仓库（JSON 支持字符串或数组；环境变量用 `:` 分隔多个；CLI 可重复） | `service.sh`：本项目上两级（无 `references/` 时当前目录）；CLI：当前目录 |
@@ -92,6 +106,8 @@ GET  /api/list?workspace=&category=        类别下已有的仓库
 POST /api/clone          {workspace, category, url, name?}  → 202 入队
 GET  /api/jobs           POST /api/retry {id}
 GET  /api/collected[?category=collection|clone]
+GET  /api/settings          默认收集地址 + topics（server/settings.json）
+POST /api/settings          {defaultWorkspaceId? / topics? / workspaceDir?}
 POST /api/collect        {url, title?, note?, source?}      → 201 (category=collection)
 POST /api/clone-website  {workspace, url, name?, title?, note?} → 201 (category=clone)
 POST /api/collect/remove {id}
@@ -108,6 +124,8 @@ tools/                      make-icons.html（图标生成） · test-parser.mjs
 docs/                       视频生成流水线（intro-deck / promo-film，构建产物不入库） · STATUS.md · TODO.md
 keepit.config.example.json  配置文件模板（复制为 keepit.config.json 使用）
 ```
+
+`server/settings.json`（gitignore）保存用户确认的默认收集地址与 topics 类别，插件卸载不丢失。
 
 ## 文档
 

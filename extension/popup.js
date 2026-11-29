@@ -580,7 +580,7 @@ async function renderJobs() {
     const jobs = data.jobs || [];
     $('concInfo').textContent = `并发 ${data.running}/${data.maxConcurrent}`;
     if (!jobs.length) { list.innerHTML = '<span class="pill gray">暂无记录</span>'; return; }
-    const ICON = { queued: '⏳', running: '🔄', retrying: '🔁', done: '✅', failed: '❌' };
+    const ICON = { queued: '⏳', running: '🔄', retrying: '🔁', interrupted: '⚡', done: '✅', failed: '❌' };
     const now = Date.now();
     list.innerHTML = jobs.map((j) => {
       const p = j.progress || {};

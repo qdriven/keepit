@@ -177,7 +177,7 @@ function cmdJobs(pos, opts) {
   const cfg = buildCfg(opts);
   const core = new KeepItCore(cfg);
   const jobs = core.getJobs(opts.limit || 50);
-  const ICON = { queued: '⏳', running: '🔄', retrying: '🔁', done: '✅', failed: '❌' };
+  const ICON = { queued: '⏳', running: '🔄', retrying: '🔁', interrupted: '⚡', done: '✅', failed: '❌' };
   if (!jobs.length) { out('no clone history yet'); return; }
   out(`clone history (${jobs.length}):`);
   for (const j of jobs) {
@@ -197,7 +197,7 @@ async function cmdRetry(pos, opts) {
   const r = core.retryJob(id);
   if (r.error) { err('error: ' + r.error); process.exit(1); }
   if (r.skipped) { out(`job ${id} already ${r.job.status}, not re-queued`); return; }
-  out(`re-queued job ${r.job.id} (from ${r.retriedFrom})`);
+  out(`re-queued job ${r.job.id} in place (same record, status now ${r.job.status})`);
   out('run `jobs` to watch progress, or start the server to let it drain.');
 }
 

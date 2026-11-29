@@ -60,7 +60,7 @@ export function settingsTopics(s = loadSettings()) {
     : [...DEFAULT_TOPICS];
 }
 
-const BOOL_FLAGS = new Set(['--watch-clipboard', '--no-pull', '--full']);
+const BOOL_FLAGS = new Set(['--watch-clipboard', '--no-pull', '--full', '--auto-resume']);
 
 export function expandHome(p) {
   if (typeof p !== 'string') return p;
@@ -155,6 +155,8 @@ export function parseConfig(argv = [], env = process.env) {
     browser: pickStr(argVal('--browser'), env.KEEPIT_BROWSER, fileCfg.browser),
     watchClipboard: flags.has('--watch-clipboard') ? true : (parseBool(env.KEEPIT_WATCH_CLIPBOARD) ?? parseBool(fileCfg.watchClipboard) ?? false),
     noPull: flags.has('--no-pull') ? true : (parseBool(env.KEEPIT_NO_PULL) ?? parseBool(fileCfg.noPull) ?? false),
+    // 重启后自动续跑被中断的克隆任务（git 无断点续传，浅克隆重跑代价小）
+    autoResume: flags.has('--auto-resume') ? true : (parseBool(env.KEEPIT_AUTO_RESUME) ?? parseBool(fileCfg.autoResume) ?? true),
     full: flags.has('--full') ? true : (parseBool(env.KEEPIT_FULL) ?? parseBool(fileCfg.full) ?? false),
     cloneTimeout: parseNum(argVal('--clone-timeout')) ?? parseNum(env.KEEPIT_CLONE_TIMEOUT) ?? parseNum(fileCfg.cloneTimeout) ?? 0,
     mirror: pickStr(argVal('--mirror'), env.KEEPIT_MIRROR, fileCfg.mirror),
@@ -326,12 +328,12 @@ export function listCategories(ws) {
     let entries;
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
-      if (!e.isDirectory() || e.name.startsWith('.')) continue;
+      if (!e.isDirectory() || e.name.startsWith('.') || e.name.endsWith('.partial')) continue;
       const rel = prefix ? prefix + '/' + e.name : e.name;
       const p = path.join(dir, e.name);
       let hasGit = false;
       try { hasGit = fs.existsSync(path.join(p, '.git')); } catch {}
-      const kids = fs.readdirSync(p, { withFileTypes: true }).filter((k) => k.isDirectory() && !k.name.startsWith('.'));
+      const kids = fs.readdirSync(p, { withFileTypes: true }).filter((k) => k.isDirectory() && !k.name.startsWith('.') && !k.name.endsWith('.partial'));
       const kidHasGit = kids.some((k) => { try { return fs.existsSync(path.join(p, k.name, '.git')); } catch { return false; } });
       if (hasGit || kidHasGit) out.push({ category: rel, leaf: hasGit });
       if (!hasGit && depth < 3) walk(p, rel, depth + 1);
@@ -346,7 +348,7 @@ export function listCategoryRepos(ws, category) {
   const dir = path.join(referencesRoot(ws), category);
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && !e.name.startsWith('.') && fs.existsSync(path.join(dir, e.name, '.git')))
+    .filter((e) => e.isDirectory() && !e.name.startsWith('.') && !e.name.endsWith('.partial') && fs.existsSync(path.join(dir, e.name, '.git')))
     .map((e) => e.name);
 }
 
@@ -513,6 +515,7 @@ export function validateInputs(cfg, { workspace, category, url, name }) {
   const urlNorm = url.replace(/\.git$/i, '');
   const repoName = name && /^[\w.-]+$/.test(name) ? name : urlNorm.split('/').pop();
   if (!repoName) return { code: 400, error: 'cannot derive repo name' };
+  if (/\.partial$/i.test(repoName)) return { code: 400, error: 'name cannot end with .partial (reserved for in-progress clones)' };
   return { code: 0, urlNorm, repoName };
 }
 
@@ -567,24 +570,36 @@ export async function doClone(cfg, { workspace, category, url, name }, onProgres
   }
 
   if (!exists) {
-    for (const lock of ['shallow.lock', 'index.lock', 'config.lock']) {
-      try { fs.rmSync(path.join(gitDir, lock), { force: true }); } catch {}
-    }
+    // git clone 不支持断点续传（pack 中断即重来）：先克隆进 *.partial 临时目录，
+    // 成功后原子改名到位 —— 正式目录永远不会出现半成品；残留的 partial 直接重来。
+    const tmp = dest + '.partial';
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
     const net = netArgs(cfg, urlNorm + '.git');
     const progressCb = onProgress ? (chunk) => {
       const p = parseGitProgress(chunk);
       if (p && onProgress) onProgress(p);
     } : undefined;
-    const r = await run('git', [...net.args, 'clone', '--progress', ...depthArgs, net.url, dest], ws.dir, { onStderr: progressCb });
+    const r = await run('git', [...net.args, 'clone', '--progress', ...depthArgs, net.url, tmp], ws.dir, { onStderr: progressCb });
     if (r.code !== 0) {
-      try { if (fs.existsSync(gitDir) && !fs.existsSync(path.join(gitDir, 'HEAD'))) fs.rmSync(dest, { recursive: true, force: true }); } catch {}
+      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
       return { code: 500, body: { ok: false, error: 'git clone failed: ' + (r.stderr || r.stdout || 'unknown').trim().split('\n').slice(-3).join(' | ') } };
+    }
+    try {
+      fs.renameSync(tmp, dest);
+    } catch (e) {
+      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
+      return { code: 500, body: { ok: false, error: 'git clone succeeded but rename failed: ' + e.message } };
     }
     return { code: 200, body: { ok: true, action: 'clone', path: dest, name: repoName } };
   }
 
   const remote = await run('git', ['remote', 'get-url', 'origin'], dest);
-  const sameRemote = remote.code === 0 && String(remote.stdout).trim().replace(/\.git$/i, '') === urlNorm;
+  // origin 可能被 git insteadOf 改写（如 https→ssh 443），按 owner/repo 归一化比较
+  const remotePathOf = (u) => {
+    const m = String(u).trim().replace(/\.git$/i, '').match(/([\w.-]+)\/([\w.-]+)$/);
+    return m ? m[1].toLowerCase() + '/' + m[2].toLowerCase() : String(u).trim().replace(/\.git$/i, '');
+  };
+  const sameRemote = remote.code === 0 && remotePathOf(remote.stdout) === remotePathOf(urlNorm);
   if (!sameRemote) {
     return { code: 409, body: { ok: false, error: 'directory exists with a different origin: ' + dest, path: dest } };
   }
@@ -605,33 +620,41 @@ export class KeepItCore {
   constructor(cfg) {
     this.cfg = cfg;
     this.JOBS = [];
-    let jobSeq = 0;
     this._jobSeq = 0;
     this.pending = [];
     this.running = new Set(); // in-flight job promises; bounded by cfg.maxConcurrent
-    this._restore(cfg.jobsFile);
-    this._jobSeq = jobSeq;
+    const { interrupted, maxSeq } = this._restore(cfg.jobsFile);
+    this._jobSeq = maxSeq; // 跨重启保持 id 序号唯一
+    // 断电/重启后自动续跑被中断的克隆。git 本身不支持断点续传（pack 中断即重来），
+    // 但浅克隆重跑代价很小；临时目录 + 原子改名保证正式目录不留半成品。
+    if (cfg.autoResume !== false && interrupted.length) {
+      console.log(`[keepit] auto-resuming ${interrupted.length} interrupted job(s) from last run`);
+      for (const job of interrupted) this._requeue(job);
+      this.pump();
+    }
   }
 
   _restore(file) {
     try {
       const arr = JSON.parse(fs.readFileSync(file, 'utf8'));
       let maxSeq = 0;
+      const interrupted = [];
       for (const j of arr) {
         if (j && j.id && j.status) {
           if (j.status === 'running' || j.status === 'queued' || j.status === 'retrying') {
-            j.status = 'failed';
-            j.error = 'server restarted while this job was in flight — use retry to re-run';
+            j.status = 'interrupted';
+            j.error = '服务重启时任务在执行中 — 将自动续跑（auto-resume）';
+            interrupted.push(j);
           }
           this.JOBS.push(j);
           const n = Number((j.id || '').split('-').pop());
           if (n > maxSeq) maxSeq = n;
         }
       }
-      if (this.JOBS.length) console.log(`[keepit] restored ${this.JOBS.length} job records from ${path.basename(file)}`);
-      return maxSeq;
+      if (this.JOBS.length) console.log(`[keepit] restored ${this.JOBS.length} job records from ${path.basename(file)}${interrupted.length ? ` (${interrupted.length} interrupted)` : ''}`);
+      return { interrupted, maxSeq };
     } catch {
-      return 0;
+      return { interrupted: [], maxSeq: 0 };
     }
   }
 
@@ -675,26 +698,33 @@ export class KeepItCore {
     };
     this.JOBS.unshift(job);
     if (this.JOBS.length > 200) this.JOBS.pop();
+    this._queueJob(job);
+    return job;
+  }
 
+  // 把 job 放入待执行队列并启动泵。runner 直接引用同一个 job 对象，
+  // 因此 retry / auto-resume 复用同一条记录，状态在原地更新。
+  _queueJob(job) {
     this.pending.push(async () => {
+      const ws = wsById(this.cfg.workspaces, job.workspace);
       job.status = 'running';
       this.persistJobs();
       while (job.attempt < this.cfg.retry) {
         job.attempt++;
         try {
-          const r = await doClone(this.cfg, { workspace: ws.id, category, url, name }, (p) => {
+          const r = await doClone(this.cfg, { workspace: job.workspace, category: job.category, url: job.url, name: job.name }, (p) => {
             job.progress = p;
           });
           if (r.code < 400) {
             job.status = 'done';
             job.kind = r.body.action === 'pull' ? 'pull' : 'clone';
-            job.command = jobCommand(this.cfg, ws, job.kind, category, urlNorm, repoName);
+            job.command = jobCommand(this.cfg, ws, job.kind, job.category, job.url, job.name);
             job.error = null;
             job.progress = { stage: 'done', percent: 100 };
             break;
           }
-          if (r.code < 500) { job.error = (r.body && r.body.error) || 'unknown error'; break; }
           job.error = (r.body && r.body.error) || 'unknown error';
+          if (r.code < 500) break; // 4xx 不重试（参数/冲突类错误）
         } catch (e) {
           job.error = e.message;
         }
@@ -711,6 +741,18 @@ export class KeepItCore {
       console.log(`[keepit] job ${job.id} ${job.status}${job.error ? ' — ' + job.error : ''}`);
     });
     this.pump();
+  }
+
+  // 复位既有 job 记录并重新入队（retry 与重启续跑共用）：同一条记录原地更新状态
+  _requeue(job) {
+    job.attempt = 0;
+    job.status = 'queued';
+    job.error = null;
+    job.progress = null;
+    job.retryAt = null;
+    job.finishedAt = null;
+    this.persistJobs();
+    this._queueJob(job);
     return job;
   }
 
@@ -728,8 +770,11 @@ export class KeepItCore {
     if (job.status === 'queued' || job.status === 'running') {
       return { job, skipped: true };
     }
-    const fresh = this.enqueueClone({ workspace: job.workspace, category: job.category, url: job.url, name: job.name });
-    return { job: fresh, retriedFrom: id };
+    // 原地重跑：同一条记录直接更新状态（failed → queued → running…），不再残留旧 failed 记录
+    const prev = job.status;
+    console.log(`[keepit] job ${job.id} re-queued in place (was ${prev})`);
+    this._requeue(job);
+    return { job, retried: true, retriedFrom: id };
   }
 }
 

@@ -69,6 +69,9 @@ scripts/service.sh disable
 | `noPull` | `KEEPIT_NO_PULL` | `--no-pull` | 目录已存在时报错，不自动 `pull --ff-only` | `false` |
 | `cloneTimeout` | `KEEPIT_CLONE_TIMEOUT` | `--clone-timeout MS` | 超时（毫秒） | `0`（不限） |
 | `watchClipboard` | `KEEPIT_WATCH_CLIPBOARD` | `--watch-clipboard` | 监听剪贴板 `KEEPIT://clone?workspace=ws0&category=X&url=...` | `false` |
+| `autoResume` | `KEEPIT_AUTO_RESUME` | `--auto-resume` | 服务重启后自动续跑被中断的克隆任务（设为 `false` 关闭） | `true` |
+
+> **关于 `ws0`**：`ws0` / `ws1` 是 workspace 的内部编号，按启动顺序分配，只出现在 API、日志和任务记录里；插件界面上显示的是目录名（下拉框悬停可看完整路径）。`POST /api/settings` 的 `defaultWorkspaceId` 用的就是这个编号。
 
 运行时文件：`.run/keepit.log`、`.run/keepit.pid`；launchd 配置：`~/Library/LaunchAgents/com.innate.keepit.plist`。
 
@@ -79,7 +82,7 @@ scripts/service.sh disable
 - **Clone**：在 GitHub 仓库页选择 workspace 和类别（读取自 `references/` 实时目录），点 Clone。目录已存在且 origin 相同时改为 `pull`。服务离线时降级为复制 `git clone` 命令。
 - **稍后读**：自动带入当前页地址和标题，可补备注，以 `category: "collection"` 写入 `server/collected.json`；列表支持按 `全部 / collection / clone` 筛选与删除。
 - **克隆网站**：自动识别并填入当前页网址（可手动修改），点击后以 `category: "clone"` 记录到 `server/collected.json`（含规划路径 `references/websites/<name>`，待后续克隆处理）。
-- **历史 / 进度**：显示状态、进度条、命令和错误，2 秒刷新一次；失败的任务可以重跑。
+- **历史 / 进度**：显示状态、进度条、命令和错误，2 秒刷新一次；失败的任务可以重跑（原地更新同一条记录的状态）。
 
 ## CLI
 
@@ -132,8 +135,9 @@ keepit.config.example.json  配置文件模板（复制为 keepit.config.json �
 - **[docs/STATUS.md](docs/STATUS.md)** — 项目当前状态：哪些功能已可用、哪些是占位（整站克隆、稍后读抓取等）。
 - **[docs/TODO.md](docs/TODO.md)** — 待办清单，重点是：怎么处理已保存的稍后读地址，以及怎么处理想克隆的网站 URL。
 
-## 安全
+## 安全与可靠性
 
 - 服务只监听 `127.0.0.1`，带 Origin 的请求只放行浏览器扩展；clone 目标限制在 workspace 的 `references/` 内。
-- 重启时仍在运行的任务会标记为失败，可以用 `retry` 重跑。
+- **失败重跑是原地更新**：点「重跑」后同一条任务记录直接变为 `queued → running → done/failed`，不会残留旧的 failed 记录。
+- **断电/重启自动续跑**：服务重启时会把上次执行中被中断的任务自动重新排队（`autoResume`，默认开启）。git 本身不支持断点续传（pack 传输中断即整个重来），所以采用「临时目录 `*.partial` + 成功后原子改名」：续跑等于重新浅克隆（浅克隆代价很小），且正式目录永远不会出现半成品。
 - 不采集、不外发任何页面内容。

@@ -3,6 +3,7 @@
 
 const $ = (id) => document.getElementById(id);
 const DEFAULT_TOPICS = ['skills', 'plugins', 'products', 'others'];
+const PAGE_SIZE = 10; // 历史/稍后读/待克隆站列表每页条数
 const state = {
   repo: null,        // { owner, name, url }
   currentPage: null, // { url, title }
@@ -15,9 +16,28 @@ const state = {
   pickedSub: null,
   serverUp: false,
   jobsOpen: false,   // true when history tab is active
+  jobsPage: 1,
+  colPage: 1,
+  sitePage: 1,
   collectFilter: 'all', // 'all' | 'collection' | 'clone'
   collected: [],
 };
+
+// 列表分页：返回当前页切片与页码信息（页码越界自动收敛）
+function pageSlice(arr, page) {
+  const pages = Math.max(1, Math.ceil(arr.length / PAGE_SIZE));
+  const p = Math.min(Math.max(1, page), pages);
+  return { items: arr.slice((p - 1) * PAGE_SIZE, p * PAGE_SIZE), pages, p };
+}
+
+function pagerHtml(p, pages, attr) {
+  if (pages <= 1) return '';
+  return `<div class="pager">` +
+    `<button class="pg" data-${attr}="${p - 1}" ${p <= 1 ? 'disabled' : ''}>‹</button>` +
+    `<span class="pg-info">${p} / ${pages} 页</span>` +
+    `<button class="pg" data-${attr}="${p + 1}" ${p >= pages ? 'disabled' : ''}>›</button>` +
+    `</div>`;
+}
 
 const SETTINGS_DEFAULTS = { serverUrl: 'http://127.0.0.1:7420', token: '' };
 
@@ -386,16 +406,16 @@ function renderEntryCard(c) {
         ${catPill}
         <span class="jname">${escapeHtml(heading)}</span>
         <span class="jstatus">${escapeHtml(c.crawlStatus || 'pending')}</span>
+        ${c.id ? `<button class="del-btn" data-id="${escapeHtml(c.id)}" title="删除这条记录">×</button>` : ''}
       </div>
       <div class="jcmd" title="${escapeHtml(c.url)}">${escapeHtml(c.url)}</div>
       ${c.plannedPath ? `<div class="jcmd" title="${escapeHtml(c.plannedPath)}">目标: ${escapeHtml(c.plannedPath)}</div>` : ''}
       ${c.note ? `<div class="jerr" style="color:var(--ink-2)">${escapeHtml(c.note)}</div>` : ''}
-      ${c.id ? `<button class="retry" data-id="${escapeHtml(c.id)}" style="margin-top:4px">删除</button>` : ''}
     </div>`;
 }
 
 function bindRemoveButtons(box, onStatus) {
-  box.querySelectorAll('.retry[data-id]').forEach((b) => {
+  box.querySelectorAll('.del-btn[data-id]').forEach((b) => {
     b.onclick = async () => {
       b.disabled = true;
       try {
@@ -415,25 +435,27 @@ function bindRemoveButtons(box, onStatus) {
 }
 
 function renderCollectedLists() {
-  // 1) 稍后读 tab 列表 (支持 全部 / collection / clone 过滤)
+  // 1) 稍后读 tab 列表 (支持 全部 / collection / clone 过滤)，分页展示
   const colBox = $('colList');
   const filtered = state.collectFilter === 'all'
     ? state.collected
     : state.collected.filter((c) => (c.category || 'collection') === state.collectFilter);
+  const col = pageSlice(filtered, state.colPage);
   if (!filtered.length) {
     colBox.innerHTML = '<span class="pill gray">暂无记录</span>';
   } else {
-    colBox.innerHTML = filtered.map(renderEntryCard).join('');
+    colBox.innerHTML = col.items.map(renderEntryCard).join('') + pagerHtml(col.p, col.pages, 'cpage');
     bindRemoveButtons(colBox, setColStatus);
   }
 
-  // 2) 克隆网站 tab 列表 (固定展示 category === 'clone')
+  // 2) 克隆网站 tab 列表 (固定展示 category === 'clone')，分页展示
   const siteBox = $('siteList');
   const clones = state.collected.filter((c) => c.category === 'clone');
+  const site = pageSlice(clones, state.sitePage);
   if (!clones.length) {
     siteBox.innerHTML = '<span class="pill gray">暂无待克隆网站记录</span>';
   } else {
-    siteBox.innerHTML = clones.map(renderEntryCard).join('');
+    siteBox.innerHTML = site.items.map(renderEntryCard).join('') + pagerHtml(site.p, site.pages, 'spage');
     bindRemoveButtons(siteBox, setSiteStatus);
   }
 }
@@ -542,7 +564,7 @@ $('go').onclick = async () => {
   try {
     const body = JSON.stringify({ workspace: state.workspace, category, url: r.url, name: r.name });
     const res = await fetchApi('/api/clone', { method: 'POST', body, headers: { 'Content-Type': 'application/json' } });
-    if (res.duplicate) setStatus('该任务已在队列中 — 无需重复提交', 'ok');
+    if (res.duplicate) setStatus(`该任务已在队列中（${res.job.status}）— 无需重复提交`, 'ok');
     else setStatus(`已入队 (${res.job.id}) — ${res.job.path}`, 'ok');
     if (state.jobsOpen) { renderJobs(); startJobsPolling(); }
   } catch (e) {
@@ -577,25 +599,31 @@ async function renderJobs() {
   if (!state.jobsOpen) return;
   const list = $('jobsList');
   try {
-    const data = await fetchApi('/api/jobs?limit=50');
+    const data = await fetchApi('/api/jobs?limit=200');
     const jobs = data.jobs || [];
     $('concInfo').textContent = `并发 ${data.running}/${data.maxConcurrent}`;
     if (!jobs.length) { list.innerHTML = '<span class="pill gray">暂无记录</span>'; return; }
+    const { items, pages, p } = pageSlice(jobs, state.jobsPage);
     const ICON = { queued: '⏳', running: '🔄', retrying: '🔁', interrupted: '⚡', cancelled: '🚫', done: '✅', failed: '❌' };
     const now = Date.now();
-    list.innerHTML = jobs.map((j) => {
-      const p = j.progress || {};
-      const pct = p.percent || (j.status === 'done' ? 100 : 0);
-      const stage = p.stage || j.status;
+    list.innerHTML = items.map((j) => {
+      const p2 = j.progress || {};
+      const pct = p2.percent || (j.status === 'done' ? 100 : 0);
+      const stage = p2.stage || j.status;
       const active = j.status === 'running' || j.status === 'queued' || j.status === 'retrying';
       const mins = j.createdAt ? Math.max(1, Math.round((now - Date.parse(j.createdAt)) / 60000)) : null;
       const activeTag = active && mins ? `<span class="pill gray">${mins}min${j.attempt > 1 ? ' · 第' + j.attempt + '次' : ''}</span>` : '';
+      const detailSummary = j.error ? '<summary class="has-error">⚠️ 错误详情</summary>' : '<summary>命令详情</summary>';
       return `
       <div class="job ${j.status}" title="${escapeHtml(j.command)}">
         <div class="jhead">
           <span class="ji">${ICON[j.status] || '·'}</span>
           <span class="jname">${escapeHtml(j.name || '')}</span>
           <span class="jstatus">${escapeHtml(j.status)}</span>
+          <span class="jactions">
+            ${active ? `<button class="mini-btn warn" data-cancel="${escapeHtml(j.id)}" title="取消任务">取消</button>` : ''}
+            ${(j.status === 'failed' || j.status === 'cancelled') ? `<button class="mini-btn" data-id="${escapeHtml(j.id)}" title="重新入队执行">重跑</button>` : ''}
+          </span>
         </div>
         <div class="jmeta">
           <span class="pill gray">${escapeHtml(j.category)}</span>
@@ -606,20 +634,21 @@ async function renderJobs() {
           <div class="bar" style="width:${pct}%"></div>
         </div>
         <div><span class="jpct">${pct}% · ${escapeHtml(stage)}</span></div>
-        <div class="jcmd">${escapeHtml(j.command)}</div>
-        ${j.error ? `<div class="jerr">${escapeHtml(j.error)}</div>` : ''}
-        ${j.status === 'failed' ? `<button class="retry" data-id="${escapeHtml(j.id)}">重跑</button>` : ''}
-        ${['queued', 'running', 'retrying'].includes(j.status) ? `<button class="retry" data-cancel="${escapeHtml(j.id)}">取消</button>` : ''}
+        <details class="jdetail">
+          ${detailSummary}
+          <div class="jcmd">${escapeHtml(j.command)}</div>
+          ${j.error ? `<div class="jerr">${escapeHtml(j.error)}</div>` : ''}
+        </details>
       </div>`;
-    }).join('');
-    list.querySelectorAll('.retry[data-id]').forEach((b) => {
+    }).join('') + pagerHtml(p, pages, 'jpage');
+    list.querySelectorAll('.mini-btn[data-id]').forEach((b) => {
       b.onclick = async () => {
         b.disabled = true;
         try {
           await fetchApi('/api/retry', { method: 'POST', body: JSON.stringify({ id: b.dataset.id }), headers: { 'Content-Type': 'application/json' } });
           setStatus('已重新入队 — 后台执行中', 'ok');
           setTimeout(renderJobs, 300);
-        } catch (e) { setStatus('重跑失败: ' + e.message, 'err'); }
+        } catch (e) { setStatus('重跑失败: ' + e.message, 'err'); b.disabled = false; }
       };
     });
     list.querySelectorAll('[data-cancel]').forEach((b) => {
@@ -636,6 +665,20 @@ async function renderJobs() {
     list.innerHTML = `<span class="pill gray">${escapeHtml(e.message)}</span>`;
   }
 }
+
+// ---------- 分页器事件（委托到列表容器，翻页只重渲染当前列表）----------
+$('jobsList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-jpage]');
+  if (b && !b.disabled) { state.jobsPage = Number(b.dataset.jpage); renderJobs(); }
+});
+$('colList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cpage]');
+  if (b && !b.disabled) { state.colPage = Number(b.dataset.cpage); renderCollectedLists(); }
+});
+$('siteList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-spage]');
+  if (b && !b.disabled) { state.sitePage = Number(b.dataset.spage); renderCollectedLists(); }
+});
 
 // ---------- boot ----------
 (async function boot() {

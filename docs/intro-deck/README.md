@@ -1,5 +1,7 @@
 # KeepIt 自动化视频生成总结与「镜头感产品宣传片」SKILL 调研
 
+> 想复用这套方法做新视频？提炼后的工作流技能见 **[../video-skill/SKILL.md](../video-skill/SKILL.md)**（步骤、数据结构 Spec、硬规则、Checklist）。本文件保留完整的过程记录与 SKILL 调研原始结论。
+
 本目录与姊妹目录 `docs/promo-film/` 分别承载 KeepIt 的两套纯代码驱动（Video-as-Code）视频流水线：
 
 - **`docs/intro-deck/`（结构化产品讲解片 + 实操演示）**：8 页 1920×1080 交互式 HTML 幻灯片 + 3 段内嵌式产品操作动画，适合完整讲清背景、架构与功能细节（约 3 分钟）。

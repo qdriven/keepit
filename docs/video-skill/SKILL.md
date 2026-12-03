@@ -35,6 +35,25 @@ description: >
 - TTS 引擎任选其一：`edge-tts`（免费自然，装在 `.run/tts-venv`：`python3 -m venv .run/tts-venv && .run/tts-venv/bin/pip install edge-tts`）、MiniMax（`MINIMAX_API_KEY`）、OpenAI 兼容接口（`OPENAI_API_KEY`）、macOS `say`（兜底）、`off`（静音按字数估算时长）
 - 构建产物一律进 `build/`，**不入库**（仓库 `.gitignore` 已含 `docs/**/build/`）
 
+## 素材从哪里来（没有拍摄，全部提取自真实产品）
+
+这套流水线**没有外拍、没有录屏、没有外部素材库**。所有原始素材来自五类真实来源：
+
+| 素材类型 | 来源 | 采集方法 |
+|---|---|---|
+| **产品 UI**（弹窗 / 终端 / 卡片） | 真实产品代码：`extension/popup.html` + `popup.css` | **Lift UI**：把真实 DOM 结构与 CSS token（颜色、圆角、字体、间距）原样复制进舞台，绝不凭印象重画 |
+| **命令与终端输出** | 真实跑一遍：`scripts/install.sh`、`node server/keepit-cli.mjs clone/collect/…` | 在真实环境执行，把**原样输出**（含进度格式、对齐、语义）粘进 demo 终端的 `renderAt` 分镜 |
+| **数字与事实** | `server/jobs.json`、`server/collected.json`、`http://127.0.0.1:7420/api/ping` | 渲染时读取注入（`setFacts` 模式），画面数字与真实状态一致；数据缺失时渲染器回退默认值 |
+| **叙事与文案** | 项目文档：README（Why）、docs/STATUS.md、docs/TODO.md、commit/issue 历史 | 第 0 步定叙事的全部输入（痛点、卖点、路线图）来自文档，不编造 |
+| **音效与音乐** | 程序化生成 | 无音频文件：点击、转场风声、提示音、环境铺底全部代码合成（`addCue` 音效表 / `buildSoundtrackBed` 正弦和弦铺底） |
+
+**素材真实性四原则**：
+
+1. **能跑的命令必须真跑**——demo 终端里展示的是真实输出，不是编的；
+2. **能注入的数字必须真读**——统计数字从数据文件读取后注入画面。前车之鉴：字幕硬编码「25 次克隆」，数据涨到 39 后画面字幕不一致，整条重渲；
+3. **UI 必须 Lift**——直接复制产品 CSS，颜色圆角与真实产品逐像素一致，观众看到的就是产品本身；
+4. **缺的素材程序化生成**——不引入外部素材库/音乐库，保持零依赖、任何人可复现。
+
 ## 第 0 步 · 定叙事
 
 先写好故事线再动手，两类结构都经过实战验证：

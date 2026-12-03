@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Video-as-Code 流水线全景</title>
+<style>
+:root {
+  --bg: #0d1612; --panel: #111b16; --panel2: #0c1410;
+  --ink: #d7e7dd; --ink2: #8fa89a; --ink3: #5d7268;
+  --accent: #10b981; --accent2: #34d399; --accent-soft: rgba(16,185,129,.14);
+  --line: rgba(255,255,255,.09); --amber: #f59e0b; --sky: #38bdf8; --rose: #fb7185;
+  --mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: radial-gradient(1200px 700px at 70% -10%, rgba(16,185,129,.08), transparent), var(--bg);
+  color: var(--ink);
+  font: 14px/1.6 'Segoe UI', system-ui, -apple-system, sans-serif;
+  padding: 34px clamp(16px, 4vw, 56px) 60px;
+  max-width: 1480px; margin: 0 auto;
+}
+.eyebrow { font: 600 11px var(--mono); letter-spacing: .22em; color: var(--accent2); text-transform: uppercase; }
+h1 { font-size: clamp(24px, 3vw, 34px); margin: 8px 0 6px; letter-spacing: .01em; }
+h1 .hl { color: var(--accent2); }
+.lead { color: var(--ink2); max-width: 900px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 14px; font-size: 12px; color: var(--ink2); }
+.legend b { color: var(--ink); font-weight: 600; }
+.legend .chip { display: inline-flex; align-items: center; gap: 6px; }
+.legend .dot { width: 9px; height: 9px; border-radius: 3px; }
+
+.lane { margin-top: 34px; }
+.lane-title { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+.lane-title .no { font: 700 12px var(--mono); color: var(--accent2); border: 1px solid rgba(52,211,153,.4); background: var(--accent-soft); border-radius: 999px; padding: 2px 10px; }
+.lane-title h2 { font-size: 17px; }
+.lane-title .where { font: 11px var(--mono); color: var(--ink3); }
+
+.flow { display: grid; gap: 12px; }
+.lane-1 .flow { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.lane-2 .flow { grid-template-columns: 1.25fr 1fr; }
+.lane-3 .flow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lane-4 .flow { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.lane-5 .flow { grid-template-columns: 1.2fr 1fr; }
+@media (max-width: 1000px) { .lane-1 .flow, .lane-4 .flow { grid-template-columns: repeat(2, 1fr); } .lane-2 .flow, .lane-3 .flow, .lane-5 .flow { grid-template-columns: 1fr; } }
+
+.card {
+  background: linear-gradient(180deg, var(--panel), var(--panel2));
+  border: 1px solid var(--line); border-radius: 13px; padding: 15px 16px;
+  position: relative; transition: transform .15s ease, border-color .15s ease;
+}
+.card:hover { transform: translateY(-2px); border-color: rgba(52,211,153,.45); }
+.card h3 { font-size: 13.5px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+.card .src { font: 600 10px var(--mono); color: #9cc9b4; background: rgba(255,255,255,.05); border: 1px solid var(--line); padding: 1px 7px; border-radius: 999px; }
+.card ul { list-style: none; font-size: 12px; color: var(--ink2); display: grid; gap: 4px; }
+.card ul li { padding-left: 14px; position: relative; }
+.card ul li::before { content: '·'; position: absolute; left: 2px; color: var(--accent2); }
+.card code { font: 11px var(--mono); color: var(--accent2); background: rgba(16,185,129,.1); border-radius: 4px; padding: 0 5px; }
+.card .file { font: 10.5px var(--mono); color: var(--ink3); margin-top: 9px; border-top: 1px dashed var(--line); padding-top: 7px; }
+.card.gold { border-color: rgba(245,158,11,.45); }
+.card.gold h3 .tag { font: 600 9.5px var(--mono); color: var(--amber); border: 1px solid rgba(245,158,11,.4); border-radius: 999px; padding: 1px 7px; }
+
+.arrow-row { display: flex; justify-content: center; gap: 90px; margin: 2px 0 12px; }
+.arrow { display: flex; flex-direction: column; align-items: center; color: var(--accent2); font: 10px var(--mono); }
+.arrow .stem { width: 1px; height: 16px; background: linear-gradient(180deg, var(--accent2), transparent); margin-bottom: 2px; }
+.arrow .head { font-size: 12px; line-height: 1; }
+.arrow span.lbl { color: var(--ink3); margin-top: 3px; }
+
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+@media (max-width: 1000px) { .two-col { grid-template-columns: 1fr; } }
+.form-card { border-radius: 13px; border: 1px solid var(--line); background: var(--panel); padding: 16px 18px; }
+.form-card h3 { font-size: 14px; margin-bottom: 4px; }
+.form-card .sub { color: var(--ink3); font-size: 12px; margin-bottom: 10px; }
+.form-card table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.form-card td { padding: 4px 6px; border-top: 1px dashed var(--line); color: var(--ink2); }
+.form-card td:first-child { color: var(--ink); white-space: nowrap; width: 96px; }
+
+.rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; margin-top: 12px; }
+.rule { display: flex; gap: 9px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 12px; color: var(--ink2); }
+.rule b { color: var(--ink); }
+.rule .n { font: 700 11px var(--mono); color: var(--accent2); flex: none; margin-top: 1px; }
+
+.cmds { background: #0a100d; border: 1px solid var(--line); border-radius: 13px; padding: 14px 18px; margin-top: 14px; font: 12px var(--mono); }
+.cmds .c { color: #9cc9b4; display: block; padding: 3px 0; }
+.cmds .c b { color: #e8f5ee; font-weight: 600; }
+.cmds .c i { color: var(--ink3); font-style: normal; }
+.checklist { margin-top: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 13px; padding: 14px 18px; font-size: 12.5px; }
+.checklist h3 { font-size: 14px; margin-bottom: 8px; }
+.checklist ul { list-style: none; display: grid; gap: 5px; color: var(--ink2); }
+.checklist li::before { content: '☐ '; color: var(--accent2); }
+</style>
+</head>
+<body>
+
+<div class="eyebrow">KeepIt · Video-as-Code Pipeline</div>
+<h1>视频是怎么<span class="hl">从产品里长出来</span>的</h1>
+<p class="lead">没有外拍、没有录屏、没有素材库：五类真实素材 → 两份纯文本资产 → 三道质量闸 → 确定性四阶段渲染 → 1080p 成片。整条流水线零 npm 依赖，任何人可复现。</p>
+<div class="legend">
+  <span class="chip"><span class="dot" style="background:var(--sky)"></span><b>蓝色</b> 真实来源（提取自产品）</span>
+  <span class="chip"><span class="dot" style="background:var(--accent2)"></span><b>绿色</b> 纯文本资产与代码</span>
+  <span class="chip"><span class="dot" style="background:var(--amber)"></span><b>橙色</b> 质量闸（不通过不出片）</span>
+</div>
+
+<!-- ===================== LANE 1 素材 ===================== -->
+<div class="lane lane-1">
+  <div class="lane-title"><span class="no">素材层</span><h2>原始素材从哪里来 —— 全部提取自真实产品</h2></div>
+  <div class="flow">
+    <div class="card"><h3><span class="src" style="color:var(--sky);border-color:rgba(56,189,248,.4)">真实代码</span>产品 UI</h3>
+      <ul><li>extension/popup.html + popup.css</li><li>Lift UI：真实 DOM 与 CSS token 原样上舞台</li><li>颜色圆角逐像素一致，不重画</li></ul></div>
+    <div class="card"><h3><span class="src" style="color:var(--sky);border-color:rgba(56,189,248,.4)">真实执行</span>命令与输出</h3>
+      <ul><li>真实跑 install.sh / keepit-cli</li><li>原样输出粘进 demo 终端分镜</li><li>打字机敲的命令都是真的</li></ul></div>
+    <div class="card"><h3><span class="src" style="color:var(--sky);border-color:rgba(56,189,248,.4)">真实数据</span>数字与事实</h3>
+      <ul><li>server/jobs.json · collected.json</li><li>:7420/api/ping 在线状态</li><li>渲染时读取注入（setFacts 模式）</li></ul></div>
+    <div class="card"><h3><span class="src" style="color:var(--sky);border-color:rgba(56,189,248,.4)">项目文档</span>叙事与文案</h3>
+      <ul><li>README 的 Why 章节</li><li>docs/STATUS.md · TODO.md</li><li>痛点、卖点、路线图不编造</li></ul></div>
+    <div class="card"><h3><span class="src" style="color:var(--sky);border-color:rgba(56,189,248,.4)">程序合成</span>音效与音乐</h3>
+      <ul><li>无音频文件，代码合成</li><li>点击/风声/提示音（addCue 音效表）</li><li>环境铺底（正弦和弦 -30dB）</li></ul></div>
+  </div>
+</div>
+<div class="arrow-row"><div class="arrow"><div class="stem"></div><div class="head">▼</div><span class="lbl">提取 · 代码化</span></div></div>
+
+<!-- ===================== LANE 2 资产 ===================== -->
+<div class="lane lane-2">
+  <div class="lane-title"><span class="no">资产层</span><h2>两份纯文本资产 —— 复制参考目录后只需改它们</h2><span class="where">docs/intro-deck · docs/promo-film</span></div>
+  <div class="flow">
+    <div class="card"><h3>舞台 index.html <span class="src">HTML 契约</span></h3>
+      <ul>
+        <li>讲解片：<code>&lt;section class="slide" data-id data-demo&gt;</code>，顺序 = 播放顺序</li>
+        <li>宣传片：每幕一层 <code>data-act / data-acts</code></li>
+        <li>纯函数入口：<code>renderAt(slideId, p, sub, globalProg)</code> / <code>renderPromoAt(actId, …)</code></li>
+        <li><b>虚拟时钟铁律</b>：一切动画 = f(p)，禁 setTimeout / rAF / Date.now</li>
+        <li>宣传片：3D 相机关键帧插值 + 聚光暗角 + 光标弧线 + Lift 真实 UI</li>
+        <li><code>?capture=1</code> 隐藏交互控件进入捕获模式</li>
+      </ul>
+      <div class="file">1920×1080 · 浏览器打开即可交互预览（Space 播放）</div></div>
+    <div class="card"><h3>口播脚本 JSON <span class="src">数据结构 Spec</span></h3>
+      <ul>
+        <li><b>spoken</b>：送 TTS 的纯口语，不放代码符号</li>
+        <li><b>sub</b>：烧录字幕，可留符号，视觉宽度 ≤ 48（CJK=1 / ASCII=0.55）</li>
+        <li>顶层：provider / voice / rate(+10~14%) / pitch / sayVoice</li>
+        <li>pronunciations 多音字纠音表（值=值 表示锁定原音）</li>
+        <li>讲解片 slides[]（id / kind / sentences[]）；宣传片 acts[]（+ fps / sfx / bgm）</li>
+        <li>id 顺序必须与舞台一一对齐</li>
+      </ul>
+      <div class="file">voiceover.json / promo-script.json</div></div>
+  </div>
+</div>
+<div class="arrow-row"><div class="arrow"><div class="stem"></div><div class="head">▼</div><span class="lbl">--check 同步校验</span></div></div>
+
+<!-- ===================== LANE 3 预检 ===================== -->
+<div class="lane lane-3">
+  <div class="lane-title"><span class="no">质量闸</span><h2>生成前预检 —— 0.3 秒定位问题，不通过不出片</h2><span class="where">render-*.mjs --check</span></div>
+  <div class="flow">
+    <div class="card gold"><h3>结构同步 <span class="tag">fatal</span></h3><ul><li>HTML 页/幕数 ↔ JSON 页/幕数</li><li>data-id / kind / act 声明逐一对齐</li><li>错位直接报错退出，避免白跑渲染</li></ul></div>
+    <div class="card gold"><h3>多音字体检 <span class="tag">warn→strict fatal</span></h3><ul><li>内置纠音表 + JSON 覆盖表，词长优先替换</li><li>只替换送 TTS 的文本，字幕保持原词</li><li>高危字 watchlist（行/重/弹/调/藏…）+ 安全覆盖词</li><li>口播代码符号告警；--strict 升级为致命</li></ul></div>
+    <div class="card gold"><h3>试听 <span class="tag">省时</span></h3><ul><li>--check-audio：只合成纠音句 → build/check/</li><li>--audition：5 款音色样音 → build/auditions/</li><li>改文案后先试听，再全量渲染（省 5-10 分钟）</li></ul></div>
+  </div>
+</div>
+<div class="arrow-row"><div class="arrow"><div class="stem"></div><div class="head">▼</div><span class="lbl">全部通过</span></div></div>
+
+<!-- ===================== LANE 4 渲染 ===================== -->
+<div class="lane lane-4">
+  <div class="lane-title"><span class="no">渲染层</span><h2>确定性四阶段流水线 —— Headless Chrome CDP 逐帧捕获</h2><span class="where">render-*.mjs（零 npm 依赖）</span></div>
+  <div class="flow">
+    <div class="card"><h3>[1/4] TTS 合成</h3><ul><li>每句并发合成（edge / minimax / openai / say / off）</li><li>去句首静音（-45dB）+ 统一 48kHz 立体声 + 尾部 pad</li><li>ffprobe 测准每句时长 → 句连句页连页</li><li>算出每句的舞台绝对时间窗</li></ul></div>
+    <div class="card"><h3>[2/4] 逐帧捕获</h3><ul><li>Headless Chrome --remote-debugging-port=0</li><li>CDP：navigate → Runtime.evaluate → captureScreenshot</li><li>静态页：每句 1 张 PNG，-loop 1 -t 时长编码</li><li>动画：虚拟时钟 20fps 步进（宣传片全局 30fps），JPEG q92/94</li></ul></div>
+    <div class="card"><h3>[3/4] 合成混音</h3><ul><li>分段 concat -c copy（参数必须一致）+ faststart</li><li>宣传片：VO + 音效床 amix（1.0 / 0.85）+ alimiter 0.95</li><li>每幕高清剧照 + 每页预览 PNG 同步导出</li></ul></div>
+    <div class="card"><h3>[4/4] 音画体检</h3><ul><li>ffprobe 校验总时长/大小/参数</li><li>1920×1080 · 30fps · H.264 CRF 17-18</li><li>yuv420p + AAC 192k 48kHz + faststart</li></ul></div>
+  </div>
+</div>
+<div class="arrow-row"><div class="arrow"><div class="stem"></div><div class="head">▼</div><span class="lbl">产物只进 build/（gitignore，不入库）</span></div></div>
+
+<!-- ===================== LANE 5 产物 ===================== -->
+<div class="lane lane-5">
+  <div class="lane-title"><span class="no">产物层</span><h2>交付与验收</h2></div>
+  <div class="flow">
+    <div class="card"><h3>成片与核查材料</h3>
+      <ul>
+        <li><code>build/keepit-intro.mp4</code>（~2-3 分钟）/ <code>build/keepit-promo.mp4</code>（~80 秒）</li>
+        <li><code>build/previews/*.png</code> 每页预览 → 抽查构图与字幕</li>
+        <li><code>build/stills/*.png</code> 每幕高清剧照</li>
+        <li><code>build/auditions|check/</code> 音色与纠音试听</li>
+      </ul>
+      <div class="file">交付物只有 mp4；时长基准：讲解片 2-3min · 宣传片 75-90s</div></div>
+    <div class="card"><h3>两种形态怎么选</h3>
+      <ul>
+        <li><b>讲解片</b>：讲清原理/架构/功能 → 8 页幻灯 + 动画实操</li>
+        <li><b>宣传片</b>：发布传播抓眼球 → 6 幕连续运镜 + 音效卡点</li>
+        <li>新做一条片 = 复制参考目录 → 改 index.html + JSON → check → 渲染</li>
+      </ul>
+      <div class="file">详细 Spec 与命令：docs/video-skill/SKILL.md</div></div>
+  </div>
+</div>
+
+<!-- ===================== RULES ===================== -->
+<div class="lane">
+  <div class="lane-title"><span class="no">硬规则</span><h2>十条铁律（全部来自真实踩坑）</h2></div>
+  <div class="rules">
+    <div class="rule"><span class="n">01</span><span><b>虚拟时钟纯函数</b>：舞台动画是 f(p)，禁真实时间 API，否则掉帧</span></div>
+    <div class="rule"><span class="n">02</span><span><b>纠音只动 TTS</b>：观众听到同音替换词、看到原文，JSON 不改</span></div>
+    <div class="rule"><span class="n">03</span><span><b>HTML↔JSON 同步改</b>：增删页/幕后立刻 --check</span></div>
+    <div class="rule"><span class="n">04</span><span><b>spoken 无符号，sub 可有</b>；sub 视觉宽度 ≤ 48</span></div>
+    <div class="rule"><span class="n">05</span><span><b>改文案先 --check-audio</b>，别每轮全量渲染</span></div>
+    <div class="rule"><span class="n">06</span><span><b>数字用真实数据注入</b>：硬编码会过期（25→39 的前车之鉴）</span></div>
+    <div class="rule"><span class="n">07</span><span><b>concat 必须 -c copy 且参数一致</b>，否则花屏无声</span></div>
+    <div class="rule"><span class="n">08</span><span><b>TTS 统一规格</b>（48k + 去静音 + pad）再测时长，否则时间轴漂移</span></div>
+    <div class="rule"><span class="n">09</span><span><b>语速 +10~14%</b>；音色 Yunxi/Xiaoxiao/HsiaoChen</span></div>
+    <div class="rule"><span class="n">10</span><span><b>build/ 不入库</b>：交付即本地文件，保持仓库干净</span></div>
+  </div>
+</div>
+
+<!-- ===================== COMMANDS ===================== -->
+<div class="lane">
+  <div class="lane-title"><span class="no">速查</span><h2>常用命令</h2></div>
+  <div class="cmds">
+    <span class="c"><b>--check</b> 预检（结构同步 + 多音字 + 字幕宽度）</span>
+    <span class="c">node docs/intro-deck/render-video.mjs --check</span>
+    <span class="c">node docs/promo-film/render-promo.mjs --check</span>
+    <span class="c" style="margin-top:8px"><b>--check-audio / --audition</b> 试听纠音句 / 音色选型</span>
+    <span class="c">node docs/intro-deck/render-video.mjs --check-audio</span>
+    <span class="c" style="margin-top:8px"><b>全量渲染</b>（provider/voice/rate 可覆盖 JSON 默认）</span>
+    <span class="c">node docs/intro-deck/render-video.mjs --provider edge --voice zh-CN-YunxiNeural --rate "+12%"</span>
+    <span class="c">node docs/promo-film/render-promo.mjs <i># 默认读 promo-script.json</i></span>
+  </div>
+  <div class="checklist">
+    <h3>新做一条片 Checklist</h3>
+    <ul>
+      <li>选形态 → 复制参考目录到 docs/&lt;新片名&gt;/ → 改 DEFAULT_OUT_MP4</li>
+      <li>写 index.html 舞台（对齐参考实现的渲染入口 / capture-mode / 层结构）</li>
+      <li>写脚本 JSON（sentences；sub 视觉宽度 ≤ 48）</li>
+      <li>--check 修完 error 与告警 → --check-audio 试听</li>
+      <li>全量渲染 → 抽查 previews|stills 与成片时长 → 确认 build/ 未入库</li>
+    </ul>
+  </div>
+</div>
+
+</body>
+</html>
